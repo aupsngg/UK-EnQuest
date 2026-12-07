@@ -51,6 +51,16 @@
   .task .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
   .say { margin-top:8px; padding:8px 10px; border-radius:10px; background:#f1f5f9; font-size:.88rem; }
   .say.good { background:#ecfdf5; color:#065f46; font-weight:800; }
+  .fb { margin-top:8px; padding:10px; border-radius:12px; background:#f0f9ff; border:1px solid #bae6fd; font-size:.9rem; line-height:1.55; }
+  .fb.ok { background:#ecfdf5; border-color:#a7f3d0; }
+  .fb .model { font-weight:800; color:#1e3a8a; font-size:1rem; }
+  .fb .row { margin-top:6px; gap:4px; flex-wrap:wrap; }
+  .pat { padding:10px; border-radius:12px; background:#fff7ed; margin-bottom:8px; }
+  .pat .p { font-weight:800; font-size:1.05rem; color:#9a3412; }
+  .chip { display:inline-block; padding:2px 8px; margin:3px 3px 0 0; border-radius:999px; background:#fff; border:1px solid #fed7aa; font-size:.82rem; }
+  .spk { display:flex; gap:8px; margin-top:8px; }
+  .spk div { flex:1; text-align:center; background:#eef2ff; border-radius:10px; padding:6px 4px; font-size:.8rem; color:#3730a3; }
+  .spk b { display:block; font-size:1.25rem; }
   .warm { display:flex; gap:10px; align-items:center; padding:10px; border-radius:12px; background:#f8fafc; margin-bottom:8px; }
   .warm .em { font-size:2rem; }
   .warm.ok { background:#f0fdf4; }
@@ -188,10 +198,119 @@
   }
   function words(s) { return String(s).toLowerCase().replace(/[’]/g, "'").replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean); }
   function score(said, target) {
-    var t = words(target).filter(function (w) { return w !== "'"; }), pool = {}, hit = 0;
-    words(said).forEach(function (w) { pool[w] = (pool[w] || 0) + 1; });
+    var t = norm(target).split(' ').filter(Boolean), pool = {}, hit = 0;
+    norm(said).split(' ').filter(Boolean).forEach(function (w) { pool[w] = (pool[w] || 0) + 1; });
     t.forEach(function (w) { if (pool[w]) { hit++; pool[w]--; } });
     return t.length ? hit / t.length : 0;
+  }
+
+  /* ---- 說話回饋：先肯定，再「重述」正確說法（不畫紅、不扣分） ---- */
+  var CONTR = [[/\bwhat's\b/g, 'what is'], [/\bwhere's\b/g, 'where is'], [/\bit's\b/g, 'it is'], [/\bhe's\b/g, 'he is'], [/\bshe's\b/g, 'she is'],
+    [/\bthat's\b/g, 'that is'], [/\bi'm\b/g, 'i am'], [/\byou're\b/g, 'you are'], [/\bwe're\b/g, 'we are'], [/\bthey're\b/g, 'they are'],
+    [/\bwe've\b/g, 'we have'], [/\bi've\b/g, 'i have'], [/\bisn't\b/g, 'is not'], [/\baren't\b/g, 'are not'], [/\bdon't\b/g, 'do not'],
+    [/\bdoesn't\b/g, 'does not'], [/\bcan't\b/g, 'can not'], [/\bcannot\b/g, 'can not'], [/\blet's\b/g, 'let us'], [/\bo'clock\b/g, 'oclock'],
+    [/\bfavorite\b/g, 'favourite'], [/\bmath\b/g, 'maths'], [/\bmom\b/g, 'mum']];
+  function norm(t) {
+    t = ' ' + String(t).toLowerCase().replace(/[’‘]/g, "'") + ' ';
+    CONTR.forEach(function (c) { t = t.replace(c[0], c[1]); });
+    return t.replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+  }
+  var CAPS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'english', 'chinese', 'london', 'taiwan', 'taipei', 'uk',
+    'mrt', 'pe', 'mum', 'dad', 'grandma', 'grandad', 'christmas', 'new', 'year', 'big', 'ben', 'thames', 'tower', 'bridge', 'eye'];
+  function nice(slot, ex) {
+    var hit = (ex || []).filter(function (e) { return norm(e) === norm(slot); })[0];
+    if (hit) return hit;
+    return String(slot).trim().split(/\s+/).map(function (w) {
+      var l = w.toLowerCase();
+      if (l === 'mrt' || l === 'uk' || l === 'pe') return l.toUpperCase();
+      return CAPS.indexOf(l) >= 0 ? l.charAt(0).toUpperCase() + l.slice(1) : l;
+    }).join(' ');
+  }
+  function patRe(p) {
+    var parts = norm(p.replace(/_{2,}/g, ' QQSLOTQQ ')).split('qqslotqq').map(function (x) { return x.trim(); });
+    var esc2 = parts.map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    var re = esc2.map(function (x, i) { return i === 0 ? x : (i === esc2.length - 1 && !x ? ' (.+)' : ' (.+?) ') + x; }).join('').replace(/\s+/g, ' ').trim();
+    return { re: new RegExp('(?:^|\\s)' + re + '(?:\\s|$)'), fixed: parts.join(' ').split(' ').filter(Boolean) };
+  }
+  function fillPat(p, slots, ex) {
+    var i = 0;
+    return p.replace(/_{2,}/g, function () { var v = slots[i++]; return v ? nice(v, ex) : (ex && ex[0]) || 'something'; });
+  }
+  // 比對：聽到的話是否套用句型；回傳孩子的句子（英式寫法）或重述的建議句
+  function judge(alts, pats) {
+    var best = null;
+    alts.forEach(function (a) {
+      var n = norm(a);
+      pats.forEach(function (pt) {
+        var r = patRe(pt.p), m = n.match(r.re);
+        if (m && !best) best = { ok: true, sentence: fillPat(pt.p, m.slice(1), pt.ex), heard: a };
+      });
+    });
+    if (best) return best;
+    var heard = alts[0] || '', hw = norm(heard).split(' ').filter(Boolean), top = null, topScore = -1;
+    pats.forEach(function (pt) {
+      var r = patRe(pt.p), sc = r.fixed.filter(function (w) { return hw.indexOf(w) >= 0; }).length / (r.fixed.length || 1);
+      if (sc > topScore) { topScore = sc; top = { pt: pt, fixed: r.fixed }; }
+    });
+    if (!top) return { ok: false, heard: heard, sentence: '' };
+    var left = hw.filter(function (w) { return top.fixed.indexOf(w) < 0; }).join(' ');
+    var slots = (top.pt.p.match(/_{2,}/g) || []).length === 1 && left ? [left] : [];
+    return { ok: false, heard: heard, sentence: fillPat(top.pt.p, slots, top.pt.ex) };
+  }
+  var FB = {};
+  function fbHtml(key) {
+    var f = FB[key]; if (!f) return '';
+    var h = '<div class="fb' + (f.ok ? ' ok' : '') + '">';
+    if (f.heard) h += (f.ok ? '✨ 說得很好！' : '👍 有開口就很棒！') + '我聽到：「' + esc(f.heard) + '」<br>';
+    if (f.model) h += (f.ok ? '🇬🇧 英國腔這樣念：' : '🇬🇧 英國小朋友會這樣說：') + '<div class="model">' + esc(f.model) + '</div>';
+    if (f.conf && f.conf < 0.6) h += '<div class="muted">有些字我聽得不太清楚，跟著 🔊 慢慢念念看。</div>';
+    h += '<div class="row">';
+    if (f.model) h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="fbSpeak" data-k="' + esc(key) + '">🔊 聽</button>';
+    if (f.retry) h += '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="' + f.retry + '" data-k="' + esc(key) + '"' + (f.retryArg !== undefined ? ' data-i="' + esc(f.retryArg) + '" data-id="' + esc(f.retryArg) + '"' : '') + '>🔁 再說一次</button>';
+    if (f.model) h += selfRecBtn(key, f.model);
+    h += '</div>' + selfRecView(key) + '</div>';
+    return h;
+  }
+  function putFb(key, f) { FB[key] = f; var el = $('fb-' + key); if (el) el.innerHTML = fbHtml(key); }
+
+  /* ---- 錄給自己聽：只存在這支手機，不上傳 ---- */
+  var SR2 = { key: '', mr: null, url: '', timer: null, sec: 0, state: '' };
+  function selfRecBtn(key, model) {
+    if (SR2.key === key && SR2.state === 'rec') return '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="selfStop">⏹ 停止（' + (6 - SR2.sec) + '）</button>';
+    return '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="selfRec" data-k="' + esc(key) + '" data-t="' + esc(model) + '">🎙️ 錄給自己聽</button>';
+  }
+  function selfRecView(key) {
+    if (SR2.key !== key || SR2.state !== 'done') return '';
+    return '<div style="margin-top:6px;"><div class="muted">先聽自己的，再聽英國腔，哪裡不一樣？</div><audio controls src="' + esc(SR2.url) + '" style="width:100%;margin-top:4px;"></audio></div>';
+  }
+  function refreshSelf() { var el = $('fb-' + SR2.key); if (el) { el.innerHTML = fbHtml(SR2.key); return; } render(); }
+  function selfRecStart(key, model) {
+    if (!navigator.mediaDevices || !window.MediaRecorder) { toast('這個瀏覽器不能錄音，請改用 Chrome', true); return; }
+    if (rec) { try { rec.abort(); } catch (e) {} }
+    if (!FB[key]) FB[key] = { model: model, ok: true };
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var chunks = [];
+      SR2.key = key; SR2.sec = 0; SR2.state = 'rec';
+      SR2.mr = new MediaRecorder(stream);
+      SR2.mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      SR2.mr.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        if (SR2.url) URL.revokeObjectURL(SR2.url);
+        SR2.url = URL.createObjectURL(new Blob(chunks, { type: SR2.mr.mimeType || 'audio/webm' }));
+        SR2.state = 'done'; refreshSelf();
+        spokeApi('selfrec', '');
+      };
+      SR2.mr.start(); refreshSelf();
+      SR2.timer = setInterval(function () { SR2.sec++; if (SR2.sec >= 6) selfRecStop(); else refreshSelf(); }, 1000);
+    }).catch(function () { toast('麥克風被擋住了：請用 Chrome 開啟，並允許使用麥克風', true); });
+  }
+  function selfRecStop() { clearInterval(SR2.timer); if (SR2.mr && SR2.mr.state !== 'inactive') SR2.mr.stop(); }
+  function spokeApi(kind, text) {
+    if (isPreview()) return Promise.resolve({ preview: true });
+    return api('spoke', { kind: kind, text: text }).then(function (r) {
+      if (r.kid) { S.data.kid = r.kid; S.data.kid.spokenWeek = r.spokenWeek; var b = $('spkToday'); if (b) b.textContent = r.kid.spokenToday; var b2 = $('spkWeek'); if (b2) b2.textContent = r.spokenWeek; }
+      return r;
+    });
   }
   var rec = null;
   function listen(onText, onFail) {
@@ -202,7 +321,7 @@
     var got = false, r = rec;
     function done() { got = true; clearTimeout(timer); }
     var timer = setTimeout(function () { if (!got) { done(); try { r.abort(); } catch (e) {} onFail('timeout'); } }, 8000);
-    rec.onresult = function (e) { if (got) return; done(); var alts = []; for (var i = 0; i < e.results[0].length; i++) alts.push(e.results[0][i].transcript); onText(alts); };
+    rec.onresult = function (e) { if (got) return; done(); var alts = []; for (var i = 0; i < e.results[0].length; i++) alts.push(e.results[0][i].transcript); onText(alts, e.results[0][0].confidence || 0); };
     rec.onerror = function (e) { if (got) return; done(); onFail(e.error); };
     rec.onend = function () { if (!got) { done(); onFail('no-speech'); } };
     try { rec.start(); } catch (e) { done(); onFail('start'); }
@@ -344,10 +463,11 @@
     if (k.teacherNote) h += '<div class="banner blue">👩‍🏫 <b>老師的話：</b>' + esc(k.teacherNote) + '<div class="muted">' + esc(k.levelBy) + '・' + esc(k.levelAt) + '</div></div>';
     if (!k.placed && !isPreview()) h += '<div class="banner gold">🧭 <b>先做個 3 分鐘小測驗</b>，幫你找到剛剛好的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">之後再說</button></div></div>';
     h += '<div class="card"><div class="between"><b style="color:var(--primary)">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
-      '<div class="muted" style="margin-top:4px;">我的程度：' + TR[trackOf(k)] + '・' + LV[k.level] + '</div></div>';
+      '<div class="muted" style="margin-top:4px;">我的程度：' + TR[trackOf(k)] + '・' + LV[k.level] + '</div>' +
+      '<div class="spk"><div><b id="spkToday">' + (k.spokenToday || 0) + '</b>🗣️ 今天開口（句）</div><div><b id="spkWeek">' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口（句）</div></div></div>';
     if (!w) return h + '<div class="card muted">目前還沒有安排課程，請稍後再來！</div>';
     h += '<div class="phrase"><div class="muted">' + wkName(w.weekNo) + '・' + esc(w.theme) + '・🌟 本週一句</div><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div>' +
-      '<div class="row" style="justify-content:center;margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.9">🔊 聽</button><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.65">🐢 慢速</button></div>' +
+      '<div class="row" style="justify-content:center;margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.9">🔊 聽</button><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.65">🐢 慢速</button>' + selfRecBtn('phrase', w.phrase.replace(/ — /g, ' ')) + '</div><div id="fb-phrase">' + selfRecView('phrase') + '</div>' +
       (w.tip ? '<div class="muted" style="margin-top:8px;">🇬🇧 ' + esc(w.tip) + '</div>' : '') +
       (w.schoolNote ? '<div class="muted" style="margin-top:4px;">🏫 學校進度：' + esc(w.schoolNote) + '</div>' : '') + '</div>';
     var allDone = d.today.length && d.today.every(function (c) { return c.status === 'ok'; });
@@ -355,8 +475,37 @@
       (allDone ? '<div class="celebrate"><div class="big">🎉</div><b>今天的任務都完成了！</b><div class="muted">想多玩可以打開下面的「更多任務」</div></div>' : '') +
       d.today.map(taskCard).join('') +
       (d.more.length ? '<details' + (d.weekday >= 6 ? ' open' : '') + '><summary>➕ 更多任務（' + d.more.length + '）</summary>' + d.more.map(taskCard).join('') + '</details>' : '') + '</div>';
+    h += makeCard();
     h += warmCard();
+    h += claimCard();
     return h;
+  }
+
+  /* ---- 自己造句：用本週句型說出自己的句子 ---- */
+  function makeCard() {
+    var w = S.data.week, pats = w.patterns || [];
+    if (!pats.length) return '';
+    var made = S.data.made || [];
+    return '<div class="card"><h3>✏️ 自己造句<span class="muted">用本週句型，說出你自己的句子</span></h3>' + pats.map(function (pt) {
+      return '<div class="pat"><div class="p">' + esc(pt.p) + '</div><div>' + (pt.ex || []).map(function (e) { return '<span class="chip">' + esc(e) + '</span>'; }).join('') + '</div></div>';
+    }).join('') +
+      '<div class="muted">換成你自己的東西、家人或朋友也可以！每造一句新的 +1 星（每天最多 5 顆）</div>' +
+      '<div class="row" style="margin-top:8px;"><button type="button" class="btn green" data-act="makeSay">🎤 說說看</button></div>' +
+      '<div id="fb-make">' + fbHtml('make') + '</div>' +
+      (made.length ? '<div class="muted" style="margin-top:8px;">📝 今天你自己說了：' + made.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') + '</div>' : '') + '</div>';
+  }
+
+  /* ---- 生活中說英文：自己回報，爸媽確認 ---- */
+  function claimCard() {
+    var w = S.data.week, cl = S.data.claims || [];
+    var h = '<div class="card"><h3>🏠 我在生活中說了英文！<span class="muted">爸媽確認後 +3 星</span></h3>' +
+      '<label class="lbl">我說了哪一句？</label><input id="clPhrase" maxlength="80" value="' + esc(String(w.phrase).split(' — ')[0]) + '">' +
+      '<label class="lbl">對誰說？</label><select id="clTo">' + ['家人', '同學', '朋友', '老師', '其他'].map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="btn orange" style="margin-top:10px" data-act="claim">🙋 告訴爸媽</button>';
+    if (cl.length) h += '<div style="margin-top:8px;">' + cl.map(function (c) {
+      return '<div class="qrow"><div>「' + esc(c.phrase) + '」→ ' + esc(c.to) + '<div class="muted">' + esc(c.date) + '</div></div><span style="flex:0 0 auto">' + (c.status === 'confirm' ? '⏳ 等爸媽' : c.lifeStar ? '🌟 +3' : '💪 下次') + '</span></div>';
+    }).join('') + '</div>';
+    return h + '</div>';
   }
 
   function taskCard(c) {
@@ -375,13 +524,13 @@
       if (!S.data.kid.voiceConsent) return h + '<div class="muted">需要爸媽先在家長頁面同意，才能錄音喔！</div></div>';
       return h + (ok ? '' : '<div class="acts"><button type="button" class="btn" data-act="tab" data-v="voice">🎙️ 去錄音</button></div>') + '</div>';
     }
-    if (ok) return h + '</div>';
+    if (ok) return h + '<div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div></div>';
     h += '<div class="acts">';
     if (c.url) h += '<a class="btn sm" style="flex:0 0 auto" href="' + esc(c.url) + '" target="_blank" rel="noopener" data-act="opened">🚀 打開</a>';
     if (c.type === 'readAlt') h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakReading">🔊 聽示範</button>';
     h += '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="cardSay" data-id="' + esc(c.id) + '">🎤 ' + (c.type === 'readAlt' ? '我唸完了，說一句' : '做完了，說一句') + '</button></div>';
     if (c.say) h += '<div class="muted" style="margin-top:6px;">💬 試著說：' + esc(c.say) + '</div>';
-    h += '<div id="say-' + esc(c.id) + '"></div>';
+    h += '<div id="say-' + esc(c.id) + '"></div><div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div>';
     h += '<div style="margin-top:4px;"><button type="button" class="link" data-act="report" data-type="tooHard" data-id="' + esc(c.id) + '">😣 太難了</button>' +
       (c.url ? '<button type="button" class="link" data-act="report" data-type="broken" data-id="' + esc(c.id) + '">🔗 連結打不開</button>' : '') + '</div>';
     return h + '</div>';
@@ -402,7 +551,7 @@
         '<div class="row" style="margin-top:6px;gap:4px;">' + (done[i] ? '<span class="pill green" style="flex:0 0 auto">✅</span>' :
           '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="warmSpeak" data-i="' + i + '">🔊</button>' +
           (lv > 1 && !S.sel['hint' + i] ? '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="hint" data-i="' + i + '">👀 提示</button>' : '') +
-          '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="warmSay" data-i="' + i + '">🎤 說</button>') + '</div><div id="warm-' + i + '"></div></div></div>';
+          '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="warmSay" data-i="' + i + '">🎤 說</button>') + '</div><div id="fb-w' + i + '">' + fbHtml('w' + i) + '</div></div></div>';
     }).join('') + '</div>';
   }
 
@@ -505,8 +654,13 @@
       (pct >= 100 ? '<div class="celebrate"><div class="big">🕰️🎉</div><b>抵達倫敦大笨鐘！全隊完成環遊英倫！</b></div>' : next ? '<div class="muted" style="margin-top:6px;">下一站：' + next[1] + ' ' + next[2] + '（' + next[0] + '%）</div>' : '') + '</div>';
   }
   function rankCard(team, meId) {
-    return '<div class="card"><h3>🏆 累積星星榜</h3>' + team.slice().sort(function (a, b) { return b.totalStars - a.totalStars; }).map(function (k, i) {
-      return '<div class="rank' + (k.id === meId ? ' me' : '') + '"><div><b>' + (['🥇','🥈','🥉'][i] || (i + 1) + '.') + ' ' + esc(k.avatar) + ' ' + esc(k.name) + '</b><div class="muted">今日 +' + k.todayStars + ' 星</div></div><span class="badge">⭐ ' + k.totalStars + '</span></div>';
+    var talk = team.slice().sort(function (a, b) { return (b.spokenWeek || 0) - (a.spokenWeek || 0); });
+    var sumW = team.reduce(function (s2, k) { return s2 + (k.spokenWeek || 0); }, 0);
+    return '<div class="card"><h3>🗣️ 小隊本週一共開口 ' + sumW + ' 句</h3>' + talk.map(function (k) {
+      var mx = Math.max.apply(null, talk.map(function (x) { return x.spokenWeek || 0; }).concat([1]));
+      return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0;"><span style="width:5.5em;flex:0 0 auto">' + esc(k.avatar) + ' ' + esc(k.name) + '</span><div style="flex:1;background:#eef2ff;border-radius:6px;height:14px;"><div style="width:' + Math.round((k.spokenWeek || 0) / mx * 100) + '%;background:#6366f1;height:14px;border-radius:6px;"></div></div><b style="width:2.5em;text-align:right">' + (k.spokenWeek || 0) + '</b></div>';
+    }).join('') + '</div><div class="card"><h3>🏆 累積星星榜</h3>' + team.slice().sort(function (a, b) { return b.totalStars - a.totalStars; }).map(function (k, i) {
+      return '<div class="rank' + (k.id === meId ? ' me' : '') + '"><div><b>' + (['🥇','🥈','🥉'][i] || (i + 1) + '.') + ' ' + esc(k.avatar) + ' ' + esc(k.name) + '</b><div class="muted">今日 +' + k.todayStars + ' 星・🗣️ 本週開口 ' + (k.spokenWeek || 0) + ' 句</div></div><span class="badge">⭐ ' + k.totalStars + '</span></div>';
     }).join('') + '</div>';
   }
 
@@ -543,9 +697,13 @@
   function parentWeek(k) {
     var d = S.data, w = k.weekInfo || d.week, h = '';
     h += '<div class="card"><div class="between"><b style="font-size:1.05rem">' + esc(k.avatar) + ' ' + esc(k.name) + '</b><span class="badge">⭐ ' + k.totalStars + '｜今日 +' + k.todayStars + '</span></div>' +
-      '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週完成任務</div><div class="stat"><b>' + k.days.length + '天</b>本月有練習</div><div class="stat"><b>' + TR[trackOf(k)] + '<br>' + LV[k.level] + '</b>目前程度</div></div>' +
+      '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週完成任務</div><div class="stat"><b>' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口</div><div class="stat"><b>' + k.days.length + '天</b>本月有練習</div><div class="stat"><b>' + TR[trackOf(k)] + '<br>' + LV[k.level] + '</b>目前程度</div></div>' +
       (k.teacherNote ? '<div class="banner blue">👩‍🏫 老師：' + esc(k.teacherNote) + '</div>' : '') +
       '<div class="banner gold">💡 陪練建議：' + esc(advice(k)) + '</div></div>';
+    if ((k.claims || []).length) h += '<div class="card"><h3>🙋 孩子說他在生活中說了英文</h3>' + k.claims.map(function (c) {
+      return '<div class="sub"><div>對<b>' + esc(c.to) + '</b>說：「' + esc(c.phrase) + '」<span class="muted">（' + esc(c.date) + '）</span></div><div class="row" style="margin-top:6px;"><button type="button" class="btn green sm" data-act="claimOk" data-id="' + esc(c.id) + '">✅ 是真的！+3 星</button><button type="button" class="btn outline sm" data-act="claimNo" data-id="' + esc(c.id) + '">還沒聽到</button></div></div>';
+    }).join('') + '<div class="muted">💡 確認時可以請孩子再說一次給你聽，用完整的句子回應他（例如他說「Where my bag?」，你回「Oh, where\'s your bag? It\'s on the chair!」）。</div></div>';
+    if ((k.made || []).length) h += '<div class="card"><h3>✏️ 孩子這週自己造的句子</h3>' + k.made.map(function (m) { return '<span class="chip">' + esc(m.text) + '</span>'; }).join('') + '<div class="muted" style="margin-top:6px;">可以挑一句，在生活中用英文問他，讓他再說一次！</div></div>';
     if (w) {
       var life = k.week.life;
       h += '<div class="card"><h3>🏠 本週生活任務</h3><div class="phrase" style="margin-bottom:10px;"><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div></div>' +
@@ -624,7 +782,8 @@
     var d = S.data;
     return '<div class="card"><h3>📊 孩子們的進度</h3><div class="muted" style="margin-bottom:6px;">' + (d.week ? TR[1] + '：' + wkName(d.week.weekNo) + '・' + esc(d.week.theme) : '') + (d.week2 ? '｜' + TR[2] + '：' + wkName(d.week2.weekNo) + '・' + esc(d.week2.theme) : '') + '</div>' + d.kids.map(function (k) {
       return '<div class="sub" data-kid="' + esc(k.id) + '"><div class="between"><b>' + esc(k.avatar) + ' ' + esc(k.name) + ' <span class="muted">(' + esc(k.username) + ')</span> <span class="pill gray">' + TR[trackOf(k)] + '</span></b><span class="badge">⭐ ' + k.totalStars + '｜今日 +' + k.todayStars + '</span></div>' +
-        '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週任務</div><div class="stat"><b>' + (k.week.life === 'ok' ? '✅' : k.week.life === 'pending' ? '⏳' : '⬜') + '</b>生活任務</div><div class="stat"><b>' + k.practiceDays + '天</b>本月練習</div></div>' +
+        '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週任務</div><div class="stat"><b>' + (k.week.life === 'ok' ? '✅' : k.week.life === 'pending' ? '⏳' : '⬜') + '</b>生活任務</div><div class="stat"><b>' + k.practiceDays + '天</b>本月練習</div><div class="stat"><b>' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口</div></div>' +
+        ((k.made || []).length ? '<div class="muted">✏️ 自己造句：' + k.made.map(function (m) { return '<span class="chip">' + esc(m.text) + '</span>'; }).join('') + '</div>' : '') +
         '<div class="muted">' + (k.interests ? '興趣：' + esc(k.interests) + '｜' : '') + 'Read Along：' + (k.hasReadAlong ? '有' : '無') + '｜語音牆：' + (k.voiceConsent ? '已同意' : '未同意') + '｜迴圈 ' + k.loopCount + ' 次' + (k.placed ? '' : '｜尚未做起點測驗') + '</div>' +
         (k.knownWords.length ? '<div class="muted">🌟 已會用：' + k.knownWords.map(function (w) { return '<span class="pill gold">' + esc(w) + '</span>'; }).join('') + '</div>' : '') +
         '<div class="row" style="margin-top:8px;"><select data-k="track" title="路線">' + [1,2].map(function (n) { return '<option value="' + n + '"' + (n === trackOf(k) ? ' selected' : '') + '>' + TR[n] + (n === 1 ? '（中年級）' : '（高年級）') + '</option>'; }).join('') + '</select><select data-k="level" title="程度">' + [1,2,3].map(function (n) { return '<option value="' + n + '"' + (n === k.level ? ' selected' : '') + '>' + LV[n] + '</option>'; }).join('') + '</select></div>' +
@@ -647,7 +806,8 @@
       f('wkSchool', '本週學校／補習班進度（例：康軒 Unit 4、佳音 Book 3 L5）', w.schoolNote) +
       f('wkWords', '單字（用逗號分隔，最多 12 個）', (w.schoolWords || []).join(', ')) +
       '<details><summary>✏️ 修改本週主題與句子</summary>' + f('wkTheme', '主題', w.theme) + f('wkPhrase', '本週一句', w.phrase) + f('wkZh', '中文', w.phraseZh) + f('wkTip', '英式小重點', w.tip) +
-      f('wkReading', '朗讀短文', w.reading, true) + f('wkLife', '生活任務', w.lifeTask, true) + f('wkVoice', '小隊語音題目', w.voicePrompt) + '</details>' +
+      f('wkReading', '朗讀短文', w.reading, true) + f('wkLife', '生活任務', w.lifeTask, true) + f('wkVoice', '小隊語音題目', w.voicePrompt) +
+      f('wkPats', '自己造句的句型（一行一個，___ 是孩子自己填的地方，| 後面是提示字，用逗號分隔）', (w.patterns || []).map(function (x) { return x.p + ' | ' + (x.ex || []).join(', '); }).join('\n'), true) + '</details>' +
       '<button type="button" class="btn orange" style="margin-top:12px" data-act="saveWeek" data-v="' + w.weekNo + '">💾 儲存' + wkName(w.weekNo) + '</button></div>';
   }
   function teacherCards() {
@@ -725,7 +885,7 @@
   /* ================= 事件 ================= */
   function cardSaid(id, said) {
     var box = $('say-' + id);
-    if (isPreview()) { if (box) box.innerHTML = '<div class="say">預覽模式：不計星星</div>'; return; }
+    if (isPreview()) { if (box) box.innerHTML = '<div class="say">預覽模式：不計星星</div>'; putFb('c' + id, FB['c' + id]); return; }
     api('cardDone', { cardId: id, said: said }).then(function (r) {
       S.data.kid = r.kid;
       [S.data.today, S.data.more].forEach(function (l) { l.forEach(function (c) { if (c.id === id) c.status = r.status; }); });
@@ -743,7 +903,15 @@
     cardSay: function (el) {
       var id = el.getAttribute('data-id'), box = $('say-' + id);
       box.innerHTML = '<div class="say">🎧 正在聽…說說看！</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="cardManual" data-id="' + esc(id) + '">👂 我說了（爸媽聽到了）</button>';
-      listen(function (alts) { box.innerHTML = '<div class="say good">✅ 我聽到：「' + esc(alts[0]) + '」</div>'; setTimeout(function () { cardSaid(id, alts[0]); }, 900); },
+      listen(function (alts, conf) {
+        var c = (S.data.today.concat(S.data.more)).filter(function (x) { return x.id === id; })[0] || {};
+        var target = c.say || String(S.data.week.phrase).split(' — ')[0];
+        var j = judge(alts, [{ p: target.indexOf('___') >= 0 ? target : target, ex: [] }]);
+        if (target.indexOf('___') < 0) { j.ok = score(alts[0], target) >= 0.8; j.sentence = target; }
+        box.innerHTML = '';
+        FB['c' + id] = { ok: j.ok, heard: alts[0], model: j.sentence, conf: conf };
+        cardSaid(id, alts[0]);
+      },
         function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="cardManual" data-id="' + esc(id) + '">👂 我說了（爸媽聽到了）</button>'; });
     },
     cardManual: function (el) { if (rec) { try { rec.abort(); } catch (e) {} } cardSaid(el.getAttribute('data-id'), ''); },
@@ -768,14 +936,48 @@
         if (isPreview()) { toast('預覽模式：不計星星'); render(); return; }
         api('warmStar', { level: S.data.kid.level }).then(function (r) { S.data.kid = r.kid; toast(text); render(); }).catch(fail);
       }
+      box = $('fb-w' + i);
       box.innerHTML = '<div class="say">🎧 正在聽…</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="warmManual" data-i="' + i + '">👂 我說了</button>';
-      listen(function (alts) {
+      var again = !!FB['w' + i], prevOk = again && FB['w' + i].ok;
+      listen(function (alts, conf) {
         var best = Math.max.apply(null, alts.map(function (a) { return score(a, q.en); }));
-        box.innerHTML = '<div class="say good">✅ 我聽到：「' + esc(alts[0]) + '」</div>';
-        setTimeout(function () { if (!A._award) return; A._award = null; award(best >= 0.8 ? '🌟 太棒了，完全正確！+1' : '👍 有開口就很棒！+1（可以再聽一次示範）'); }, 900);
+        var f = { ok: best >= 0.8, heard: alts[0], model: q.en, conf: conf, retry: 'warmSay', retryArg: i };
+        FB['w' + i] = f;
+        if (again) {
+          putFb('w' + i, f);
+          if (f.ok && !prevOk && !isPreview()) { api('warmStar', { level: S.data.kid.level }).then(function (r) { S.data.kid = r.kid; toast(r.stars ? '🌟 再挑戰成功！+1' : '🌟 這次說對了，好棒！'); render(); }).catch(fail); }
+          else { spokeApi('retry', ''); if (f.ok) toast('🌟 這次說對了，好棒！'); }
+          return;
+        }
+        A._award = null; award(f.ok ? '🌟 太棒了，完全正確！+1' : '👍 有開口就很棒！+1　聽聽英國小朋友怎麼說');
       }, function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="warmManual" data-i="' + i + '">👂 我說了</button>'; });
-      A._award = award;
+      A._award = again ? null : award;
     },
+    makeSay: function () {
+      var pats = S.data.week.patterns || [], box = $('fb-make');
+      box.innerHTML = '<div class="say">🎧 正在聽…用句型說一句你自己的話！</div>';
+      listen(function (alts, conf) {
+        var j = judge(alts, pats);
+        FB.make = { ok: j.ok, heard: j.heard, model: j.sentence, conf: conf, retry: 'makeSay' };
+        if (j.ok) {
+          spokeApi('make', j.sentence).then(function (r) {
+            if (r.preview) { toast('預覽模式：不計星星'); putFb('make', FB.make); return; }
+            if (r.isNew && S.data.made.indexOf(j.sentence) < 0) S.data.made.unshift(j.sentence);
+            toast(r.stars ? '✏️ 新句子！+1 星' : r.isNew ? '✏️ 好句子！今天的造句星星拿滿了，繼續說也很棒' : '🗣️ 再說一次也算開口！');
+            render();
+          }).catch(fail);
+        } else { spokeApi('retry', ''); putFb('make', FB.make); }
+      }, function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div>'; });
+    },
+    fbSpeak: function (el) { var f = FB[el.getAttribute('data-k')]; if (f && f.model) speak(f.model, 0.85); },
+    selfRec: function (el) { selfRecStart(el.getAttribute('data-k'), el.getAttribute('data-t')); },
+    selfStop: function () { selfRecStop(); },
+    claim: function () {
+      if (isPreview()) { toast('預覽模式'); return; }
+      api('lifeClaim', { phrase: $('clPhrase').value, to: $('clTo').value }).then(function () { toast('🙋 已告訴爸媽！等他們確認就有 +3 星'); load(); }).catch(fail);
+    },
+    claimOk: function (el) { api('claimConfirm', asParent({ id: el.getAttribute('data-id'), ok: true })).then(function () { toast('🌟 已給孩子生活之星 +3'); load(); }).catch(fail); },
+    claimNo: function (el) { api('claimConfirm', asParent({ id: el.getAttribute('data-id'), ok: false })).then(function () { toast('已回覆孩子'); load(); }).catch(fail); },
     warmManual: function () { if (rec) { try { rec.abort(); } catch (e) {} } if (A._award) { var f = A._award; A._award = null; f('👍 有開口就很棒！+1'); } },
 
     placeStart: function () { S.sel.placing = { i: 0, correct: 0, speak: 0 }; render(); },
@@ -834,7 +1036,8 @@
     saveWeek: function (el) {
       var g = function (id) { return $(id).value; };
       api('saveWeek', { weekNo: Number(el.getAttribute('data-v')), schoolNote: g('wkSchool'), schoolWords: g('wkWords').split(/[,，、]/).map(function (s) { return s.trim(); }).filter(Boolean),
-        theme: g('wkTheme'), phrase: g('wkPhrase'), phraseZh: g('wkZh'), tip: g('wkTip'), reading: g('wkReading'), lifeTask: g('wkLife'), voicePrompt: g('wkVoice') })
+        theme: g('wkTheme'), phrase: g('wkPhrase'), phraseZh: g('wkZh'), tip: g('wkTip'), reading: g('wkReading'), lifeTask: g('wkLife'), voicePrompt: g('wkVoice'),
+        patterns: g('wkPats').split('\n').map(function (l) { var a = l.split('|'); return { p: (a[0] || '').trim(), ex: (a[1] || '').split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean) }; }).filter(function (x) { return x.p.indexOf('___') >= 0; }) })
         .then(function () { toast('✅ 已儲存，孩子重新整理就會看到'); load(); }).catch(fail);
     },
     newCard: function () { S.sel.editCard = 'new'; render(); },
