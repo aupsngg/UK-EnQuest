@@ -138,6 +138,9 @@
 
   var AVATARS = ['🦁','🐰','🐻','🦊','🐼','🐶','🐱','🐯','🦄','🦖','🐧','🐨','🚀','⚽','🌈','🎸'];
   var LV = { 1: '🟢 入門', 2: '🟡 基礎', 3: '🔴 進階' };
+  var TR = { 1: '📗 初級', 2: '📘 中級' };
+  function wkName(n) { return n > 100 ? '中級第 ' + (n - 100) + ' 週' : '第 ' + n + ' 週'; }
+  function trackOf(k) { return k && k.track === 2 ? 2 : 1; }
   var TYPE = { listen: ['🎧', '聽'], play: ['🎮', '玩'], speak: ['💬', '說'], read: ['📖', '唸'], readAlt: ['📖', '唸'], life: ['🏠', '生活任務'], voice: ['🎙️', '小隊語音'] };
   var STOPS = [[20,'🏰','多佛白色懸崖'],[40,'🎓','牛津'],[60,'🗿','巨石陣'],[80,'🏯','愛丁堡城堡'],[100,'🕰️','倫敦大笨鐘']];
   var QUICK = { practice: ['太簡單','剛好','有點難','很吃力'], daily: ['主動用出英文','聽得懂但不敢說','對英文的興趣或情緒'] };
@@ -341,9 +344,9 @@
     if (k.teacherNote) h += '<div class="banner blue">👩‍🏫 <b>老師的話：</b>' + esc(k.teacherNote) + '<div class="muted">' + esc(k.levelBy) + '・' + esc(k.levelAt) + '</div></div>';
     if (!k.placed && !isPreview()) h += '<div class="banner gold">🧭 <b>先做個 3 分鐘小測驗</b>，幫你找到剛剛好的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">之後再說</button></div></div>';
     h += '<div class="card"><div class="between"><b style="color:var(--primary)">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
-      '<div class="muted" style="margin-top:4px;">我的程度：' + LV[k.level] + '</div></div>';
+      '<div class="muted" style="margin-top:4px;">我的程度：' + TR[trackOf(k)] + '・' + LV[k.level] + '</div></div>';
     if (!w) return h + '<div class="card muted">目前還沒有安排課程，請稍後再來！</div>';
-    h += '<div class="phrase"><div class="muted">第 ' + w.weekNo + ' 週・' + esc(w.theme) + '・🌟 本週一句</div><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div>' +
+    h += '<div class="phrase"><div class="muted">' + wkName(w.weekNo) + '・' + esc(w.theme) + '・🌟 本週一句</div><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div>' +
       '<div class="row" style="justify-content:center;margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.9">🔊 聽</button><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.65">🐢 慢速</button></div>' +
       (w.tip ? '<div class="muted" style="margin-top:8px;">🇬🇧 ' + esc(w.tip) + '</div>' : '') +
       (w.schoolNote ? '<div class="muted" style="margin-top:4px;">🏫 學校進度：' + esc(w.schoolNote) + '</div>' : '') + '</div>';
@@ -538,9 +541,9 @@
     return h + '</div>';
   }
   function parentWeek(k) {
-    var d = S.data, w = d.week, h = '';
+    var d = S.data, w = k.weekInfo || d.week, h = '';
     h += '<div class="card"><div class="between"><b style="font-size:1.05rem">' + esc(k.avatar) + ' ' + esc(k.name) + '</b><span class="badge">⭐ ' + k.totalStars + '｜今日 +' + k.todayStars + '</span></div>' +
-      '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週完成任務</div><div class="stat"><b>' + k.days.length + '天</b>本月有練習</div><div class="stat"><b>' + LV[k.level] + '</b>目前程度</div></div>' +
+      '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週完成任務</div><div class="stat"><b>' + k.days.length + '天</b>本月有練習</div><div class="stat"><b>' + TR[trackOf(k)] + '<br>' + LV[k.level] + '</b>目前程度</div></div>' +
       (k.teacherNote ? '<div class="banner blue">👩‍🏫 老師：' + esc(k.teacherNote) + '</div>' : '') +
       '<div class="banner gold">💡 陪練建議：' + esc(advice(k)) + '</div></div>';
     if (w) {
@@ -551,7 +554,7 @@
       else if (life === 'pending') h += '<div class="banner gold" style="margin-top:10px;">🙋 孩子說他做到了！他有對你說出本週一句嗎？</div><div class="row"><button type="button" class="btn green" data-act="lifeOk">✅ 有！確認 +3</button><button type="button" class="btn outline" data-act="lifeNo">還沒，再試試</button></div>';
       else h += '<button type="button" class="btn green" style="margin-top:10px;" data-act="lifeOk">✅ 孩子已經對我說了（確認 +3）</button>';
       h += '</div>';
-      h += '<div class="card"><h3>📋 本週任務進度<span class="muted">第 ' + w.weekNo + ' 週・' + esc(w.theme) + '</span></h3>' + k.cards.filter(function (c) { return c.type !== 'readAlt' || !k.hasReadAlong; }).filter(function (c) { return c.type !== 'read' || k.hasReadAlong; }).map(function (c) {
+      h += '<div class="card"><h3>📋 本週任務進度<span class="muted">' + wkName(w.weekNo) + '・' + esc(w.theme) + '</span></h3>' + k.cards.filter(function (c) { return c.type !== 'readAlt' || !k.hasReadAlong; }).filter(function (c) { return c.type !== 'read' || k.hasReadAlong; }).map(function (c) {
         return '<div class="qrow"><div>' + (TYPE[c.type] || ['📌'])[0] + ' ' + esc(c.title) + '</div><span style="flex:0 0 auto">' + (c.status === 'ok' ? '✅' : c.status === 'pending' ? '⏳' : '⬜') + '</span></div>';
       }).join('') + '</div>';
     }
@@ -619,18 +622,20 @@
   }
   function teacherKids() {
     var d = S.data;
-    return '<div class="card"><h3>📊 孩子們的進度' + (d.week ? '<span class="muted">第 ' + d.week.weekNo + ' 週・' + esc(d.week.theme) + '</span>' : '') + '</h3>' + d.kids.map(function (k) {
-      return '<div class="sub" data-kid="' + esc(k.id) + '"><div class="between"><b>' + esc(k.avatar) + ' ' + esc(k.name) + ' <span class="muted">(' + esc(k.username) + ')</span></b><span class="badge">⭐ ' + k.totalStars + '｜今日 +' + k.todayStars + '</span></div>' +
+    return '<div class="card"><h3>📊 孩子們的進度</h3><div class="muted" style="margin-bottom:6px;">' + (d.week ? TR[1] + '：' + wkName(d.week.weekNo) + '・' + esc(d.week.theme) : '') + (d.week2 ? '｜' + TR[2] + '：' + wkName(d.week2.weekNo) + '・' + esc(d.week2.theme) : '') + '</div>' + d.kids.map(function (k) {
+      return '<div class="sub" data-kid="' + esc(k.id) + '"><div class="between"><b>' + esc(k.avatar) + ' ' + esc(k.name) + ' <span class="muted">(' + esc(k.username) + ')</span> <span class="pill gray">' + TR[trackOf(k)] + '</span></b><span class="badge">⭐ ' + k.totalStars + '｜今日 +' + k.todayStars + '</span></div>' +
         '<div class="stats"><div class="stat"><b>' + k.week.doneCount + '</b>本週任務</div><div class="stat"><b>' + (k.week.life === 'ok' ? '✅' : k.week.life === 'pending' ? '⏳' : '⬜') + '</b>生活任務</div><div class="stat"><b>' + k.practiceDays + '天</b>本月練習</div></div>' +
         '<div class="muted">' + (k.interests ? '興趣：' + esc(k.interests) + '｜' : '') + 'Read Along：' + (k.hasReadAlong ? '有' : '無') + '｜語音牆：' + (k.voiceConsent ? '已同意' : '未同意') + '｜迴圈 ' + k.loopCount + ' 次' + (k.placed ? '' : '｜尚未做起點測驗') + '</div>' +
         (k.knownWords.length ? '<div class="muted">🌟 已會用：' + k.knownWords.map(function (w) { return '<span class="pill gold">' + esc(w) + '</span>'; }).join('') + '</div>' : '') +
-        '<div class="row" style="margin-top:8px;"><select data-k="level">' + [1,2,3].map(function (n) { return '<option value="' + n + '"' + (n === k.level ? ' selected' : '') + '>' + LV[n] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="row" style="margin-top:8px;"><select data-k="track" title="路線">' + [1,2].map(function (n) { return '<option value="' + n + '"' + (n === trackOf(k) ? ' selected' : '') + '>' + TR[n] + (n === 1 ? '（中年級）' : '（高年級）') + '</option>'; }).join('') + '</select><select data-k="level" title="程度">' + [1,2,3].map(function (n) { return '<option value="' + n + '"' + (n === k.level ? ' selected' : '') + '>' + LV[n] + '</option>'; }).join('') + '</select></div>' +
         '<input data-k="note" style="margin-top:6px;" maxlength="200" placeholder="給孩子的話（選填）" value="' + esc(k.teacherNote) + '">' +
         '<div class="between" style="margin-top:6px;"><span class="muted">' + (k.levelBy ? '上次調整：' + esc(k.levelBy) + ' ' + esc(k.levelAt) : '') + '</span><button type="button" class="btn sm" data-act="setLevel" data-id="' + esc(k.id) + '">💾 更新</button></div></div>';
     }).join('') + '</div>';
   }
   function weekSel(cur) {
-    return '<select id="wkSel">' + S.data.weeks.map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === cur ? ' selected' : '') + '>第 ' + w.weekNo + ' 週（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (S.data.week && w.weekNo === S.data.week.weekNo ? '・本週' : '') + '</option>'; }).join('') + '</select>';
+    var curs = [S.data.week, S.data.week2].filter(Boolean).map(function (w) { return w.weekNo; });
+    function opt(w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === cur ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (curs.indexOf(w.weekNo) >= 0 ? '・本週' : '') + '</option>'; }
+    return '<select id="wkSel"><optgroup label="📗 初級（中年級）">' + S.data.weeks.filter(function (w) { return w.weekNo <= 100; }).map(opt).join('') + '</optgroup><optgroup label="📘 中級（高年級）">' + S.data.weeks.filter(function (w) { return w.weekNo > 100; }).map(opt).join('') + '</optgroup></select>';
   }
   function selWeek() { var n = S.sel.wk || (S.data.week ? S.data.week.weekNo : 1); return S.data.weeks.filter(function (w) { return w.weekNo === n; })[0] || S.data.weeks[0]; }
   function teacherWeek() {
@@ -643,7 +648,7 @@
       f('wkWords', '單字（用逗號分隔，最多 12 個）', (w.schoolWords || []).join(', ')) +
       '<details><summary>✏️ 修改本週主題與句子</summary>' + f('wkTheme', '主題', w.theme) + f('wkPhrase', '本週一句', w.phrase) + f('wkZh', '中文', w.phraseZh) + f('wkTip', '英式小重點', w.tip) +
       f('wkReading', '朗讀短文', w.reading, true) + f('wkLife', '生活任務', w.lifeTask, true) + f('wkVoice', '小隊語音題目', w.voicePrompt) + '</details>' +
-      '<button type="button" class="btn orange" style="margin-top:12px" data-act="saveWeek" data-v="' + w.weekNo + '">💾 儲存第 ' + w.weekNo + ' 週</button></div>';
+      '<button type="button" class="btn orange" style="margin-top:12px" data-act="saveWeek" data-v="' + w.weekNo + '">💾 儲存' + wkName(w.weekNo) + '</button></div>';
   }
   function teacherCards() {
     var w = selWeek(), d = S.data;
@@ -656,7 +661,7 @@
         '<div class="row" style="flex:0 0 auto;gap:4px;"><button type="button" class="btn sm outline" data-act="editCard" data-id="' + esc(c.id) + '">編輯</button><button type="button" class="btn sm outline" data-act="toggleCard" data-id="' + esc(c.id) + '">' + (c.active ? '停用' : '啟用') + '</button></div></div>';
     }).join('') + '</div><button type="button" class="btn outline" style="margin-top:8px" data-act="newCard">➕ 新增任務卡</button></div>';
     if (form) {
-      h += '<div class="card"><h3>' + (ed ? '✏️ 編輯任務卡' : '➕ 新增任務卡（第 ' + w.weekNo + ' 週）') + '<button type="button" class="btn sm outline" data-act="cancelCard">取消</button></h3>' +
+      h += '<div class="card"><h3>' + (ed ? '✏️ 編輯任務卡' : '➕ 新增任務卡（' + wkName(w.weekNo) + '）') + '<button type="button" class="btn sm outline" data-act="cancelCard">取消</button></h3>' +
         '<label class="lbl">類型</label><select id="cdType">' + Object.keys(TYPE).map(function (t) { return '<option value="' + t + '"' + (t === form.type ? ' selected' : '') + '>' + TYPE[t][0] + ' ' + TYPE[t][1] + (t === 'read' ? '（Read Along）' : t === 'readAlt' ? '（替代朗讀）' : '') + '</option>'; }).join('') + '</select>' +
         '<label class="lbl">任務說明</label><input id="cdTitle" maxlength="120" value="' + esc(form.title || '') + '">' +
         '<label class="lbl">連結（https:// 開頭，沒有就留空）</label><input id="cdUrl" value="' + esc(form.url || '') + '">' +
@@ -682,7 +687,7 @@
   function adminSum() {
     var d = S.data, h = '<div class="banner blue">🔑 右上角可以切換成教學、家長或孩子視角。家長回饋與任務卡請到「教學視角」處理。</div>';
     h += '<div class="card"><h3>🔗 失效連結（' + d.broken.length + '）<button type="button" class="btn sm outline" data-act="runChecks">立即檢查</button></h3>' +
-      (d.broken.length ? d.broken.map(function (c) { return '<div class="qrow"><div>第 ' + c.weekNo + ' 週：' + esc(c.title) + '<div class="muted" style="word-break:break-all;">' + esc(c.url) + '（' + esc(c.linkChecked) + '）</div></div></div>'; }).join('') : '<div class="muted">✅ 目前沒有失效連結（系統每週一早上自動檢查）</div>') + '</div>';
+      (d.broken.length ? d.broken.map(function (c) { return '<div class="qrow"><div>' + wkName(c.weekNo) + '：' + esc(c.title) + '<div class="muted" style="word-break:break-all;">' + esc(c.url) + '（' + esc(c.linkChecked) + '）</div></div></div>'; }).join('') : '<div class="muted">✅ 目前沒有失效連結（系統每週一早上自動檢查）</div>') + '</div>';
     h += '<div class="card"><h3>🚩 孩子的回報（' + d.reports.length + '）</h3>' + (d.reports.length ? d.reports.map(function (r) {
       return '<div class="qrow"><div>' + esc(r.kidAvatar) + ' ' + esc(r.kidName) + '：' + (r.type === 'broken' ? '🔗 連結打不開' : '😣 太難了') + '<div class="muted">' + esc(r.cardTitle) + '・' + esc(r.createdAt) + '</div></div><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="resolve" data-id="' + esc(r.id) + '">已處理</button></div>';
     }).join('') : '<div class="muted">沒有新的回報</div>') + '</div>';
@@ -824,7 +829,7 @@
     resolve: function (el) { api('reportResolve', { id: el.getAttribute('data-id') }).then(load).catch(fail); },
     setLevel: function (el) {
       var box = el.closest('[data-kid]');
-      api('setLevel', { kidId: el.getAttribute('data-id'), level: Number(box.querySelector('[data-k=level]').value), note: box.querySelector('[data-k=note]').value }).then(function () { toast('✅ 已更新'); load(); }).catch(fail);
+      api('setLevel', { kidId: el.getAttribute('data-id'), track: Number(box.querySelector('[data-k=track]').value), level: Number(box.querySelector('[data-k=level]').value), note: box.querySelector('[data-k=note]').value }).then(function () { toast('✅ 已更新'); load(); }).catch(fail);
     },
     saveWeek: function (el) {
       var g = function (id) { return $(id).value; };
