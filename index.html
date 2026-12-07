@@ -57,6 +57,10 @@
   .fb .row { margin-top:6px; gap:4px; flex-wrap:wrap; }
   .pat { padding:10px; border-radius:12px; background:#fff7ed; margin-bottom:8px; }
   .pat .p { font-weight:800; font-size:1.05rem; color:#9a3412; }
+  .rd { padding:8px 10px; border-radius:10px; margin-top:6px; background:#fffbeb; border-left:4px solid #f59e0b; line-height:1.55; }
+  .rd.now { background:#fef3c7; box-shadow:0 0 0 2px #f59e0b inset; }
+  .rd.ok { background:#ecfdf5; border-left-color:#10b981; }
+  .rd.try { background:#f0f9ff; border-left-color:#0ea5e9; }
   .chip { display:inline-block; padding:2px 8px; margin:3px 3px 0 0; border-radius:999px; background:#fff; border:1px solid #fed7aa; font-size:.82rem; }
   .spk { display:flex; gap:8px; margin-top:8px; }
   .spk div { flex:1; text-align:center; background:#eef2ff; border-radius:10px; padding:6px 4px; font-size:.8rem; color:#3730a3; }
@@ -508,12 +512,48 @@
     return h + '</div>';
   }
 
+  /* ---- 朗讀短文：一句一句唸，每句都比對、示範 ---- */
+  var RD = { id: '', idx: 0, res: [], on: false };
+  function readSents() { return String(S.data.week.reading || '').match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function readView(id) {
+    var ss = readSents(), h = '<div class="muted" style="margin-top:8px;">👉 按「開始唸」後，<b>一次唸一句</b>，唸完系統會自動換下一句。</div>';
+    ss.forEach(function (t, i) {
+      var r = RD.res[i], cls = r ? (r.ok ? ' ok' : ' try') : (RD.on && RD.idx === i ? ' now' : '');
+      h += '<div class="rd' + cls + '">' + (r ? (r.ok ? '✅ ' : '🔁 ') : RD.on && RD.idx === i ? '🎤 ' : '') + esc(t) +
+        (r && !r.ok ? '<div class="muted">我聽到：「' + esc(r.heard || '（沒聽清楚）') + '」　<button type="button" class="link" data-act="readSpeak" data-i="' + i + '">🔊 聽這句</button><button type="button" class="link" data-act="readOne" data-i="' + i + '">🎤 再唸這句</button></div>' : '') + '</div>';
+    });
+    var done = RD.res.filter(Boolean).length;
+    if (done === ss.length && ss.length) h += '<div class="say good">🎉 全部唸完了！唸對 ' + RD.res.filter(function (r) { return r && r.ok; }).length + ' / ' + ss.length + ' 句。藍色的句子可以點「🔊 聽這句」再練練看。</div>';
+    return h;
+  }
+  function readNext(single) {
+    var ss = readSents();
+    if (!RD.on || RD.idx >= ss.length) { RD.on = false; render(); return; }
+    render();
+    var i = RD.idx;
+    listen(function (alts) {
+      var best = Math.max.apply(null, alts.map(function (a) { return score(a, ss[i]); }));
+      RD.res[i] = { ok: best >= 0.7, heard: alts[0] };
+      if (single) { RD.on = false; RD.idx = RD.res.length; spokeApi('retry', ''); render(); return; }
+      RD.idx = i + 1;
+      if (RD.idx >= ss.length) { RD.on = false; readFinish(); return; }
+      setTimeout(function () { readNext(false); }, 500);
+    }, function (err) {
+      RD.on = false; render();
+      if (err !== 'aborted') toast(err === 'timeout' || err === 'no-speech' ? '沒聽到聲音，準備好再按「繼續」' : micMsg(err), true);
+    });
+  }
+  function readFinish() {
+    var ss = readSents(), heard = RD.res.map(function (r) { return r ? r.heard : ''; }).join(' / ');
+    FB['c' + RD.id] = null;
+    cardSaid(RD.id, heard.slice(0, 190), ss.length);
+  }
   function taskCard(c) {
     var t = TYPE[c.type] || ['📌', ''], w = S.data.week, ok = c.status === 'ok';
     var h = '<div class="task' + (ok ? ' ok' : '') + '" id="task-' + esc(c.id) + '"><div class="between"><span class="pill' + (c.type === 'life' ? ' gold' : '') + '">' + t[0] + ' ' + t[1] + (c.minutes ? '・約 ' + c.minutes + ' 分' : '') + '</span>' +
       (ok ? '<span class="pill green">✅ 完成</span>' : '') + '</div><div class="ttl" style="margin-top:6px;">' + esc(c.title) + '</div>';
     if (c.steps && c.type !== 'life') h += '<div class="muted" style="margin-top:4px;">👉 ' + esc(c.steps) + '</div>';
-    if (c.type === 'readAlt') h += '<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:10px;border-radius:8px;margin-top:8px;line-height:1.6;">' + esc(w.reading) + '</div>';
+    if (c.type === 'readAlt') h += readView(c.id);
     if (c.type === 'life') {
       h += '<div class="muted" style="margin-top:4px;">🌟 要說的話：<b>' + esc(w.phrase) + '</b></div>';
       if (c.status === 'pending') h += '<div class="say">⏳ 已經告訴爸媽了，等爸媽按確認就有 +3 顆星！</div>';
@@ -524,11 +564,11 @@
       if (!S.data.kid.voiceConsent) return h + '<div class="muted">需要爸媽先在家長頁面同意，才能錄音喔！</div></div>';
       return h + (ok ? '' : '<div class="acts"><button type="button" class="btn" data-act="tab" data-v="voice">🎙️ 去錄音</button></div>') + '</div>';
     }
-    if (ok) return h + '<div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div></div>';
+    if (ok) return h + (c.type === 'readAlt' ? '<div class="acts">' + (RD.on ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 再唸一遍</button>') + '</div>' : '') + '<div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div></div>';
     h += '<div class="acts">';
     if (c.url) h += '<a class="btn sm" style="flex:0 0 auto" href="' + esc(c.url) + '" target="_blank" rel="noopener" data-act="opened">🚀 打開</a>';
-    if (c.type === 'readAlt') h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakReading">🔊 聽示範</button>';
-    h += '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="cardSay" data-id="' + esc(c.id) + '">🎤 ' + (c.type === 'readAlt' ? '我唸完了，說一句' : '做完了，說一句') + '</button></div>';
+    if (c.type === 'readAlt') h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakReading">🔊 聽全文</button>' + (RD.on ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 ' + (RD.res.length ? '從第 ' + (Math.min(RD.idx, readSents().length - 1) + 1) + ' 句繼續' : '開始唸（一句一句）') + '</button>') + '</div>';
+    else h += '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="cardSay" data-id="' + esc(c.id) + '">🎤 做完了，說一句</button></div>';
     if (c.say) h += '<div class="muted" style="margin-top:6px;">💬 試著說：' + esc(c.say) + '</div>';
     h += '<div id="say-' + esc(c.id) + '"></div><div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div>';
     h += '<div style="margin-top:4px;"><button type="button" class="link" data-act="report" data-type="tooHard" data-id="' + esc(c.id) + '">😣 太難了</button>' +
@@ -883,10 +923,10 @@
   }
 
   /* ================= 事件 ================= */
-  function cardSaid(id, said) {
+  function cardSaid(id, said, count) {
     var box = $('say-' + id);
     if (isPreview()) { if (box) box.innerHTML = '<div class="say">預覽模式：不計星星</div>'; putFb('c' + id, FB['c' + id]); return; }
-    api('cardDone', { cardId: id, said: said }).then(function (r) {
+    api('cardDone', { cardId: id, said: said, count: count || 1 }).then(function (r) {
       S.data.kid = r.kid;
       [S.data.today, S.data.more].forEach(function (l) { l.forEach(function (c) { if (c.id === id) c.status = r.status; }); });
       toast('⭐ 說得好！+1'); render();
@@ -953,6 +993,14 @@
       }, function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="warmManual" data-i="' + i + '">👂 我說了</button>'; });
       A._award = again ? null : award;
     },
+    readStart: function (el) {
+      var id = el.getAttribute('data-id');
+      if (RD.id !== id || RD.res.filter(Boolean).length >= readSents().length) { RD.id = id; RD.idx = 0; RD.res = []; }
+      RD.on = true; readNext(false);
+    },
+    readStop: function () { RD.on = false; if (rec) { try { rec.abort(); } catch (e) {} } render(); },
+    readSpeak: function (el) { speak(readSents()[Number(el.getAttribute('data-i'))], 0.8); },
+    readOne: function (el) { RD.idx = Number(el.getAttribute('data-i')); RD.on = true; readNext(true); },
     makeSay: function () {
       var pats = S.data.week.patterns || [], box = $('fb-make');
       box.innerHTML = '<div class="say">🎧 正在聽…用句型說一句你自己的話！</div>';
