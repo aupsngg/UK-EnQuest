@@ -309,10 +309,10 @@
     }).catch(function () { toast('麥克風被擋住了：請用 Chrome 開啟，並允許使用麥克風', true); });
   }
   function selfRecStop() { clearInterval(SR2.timer); if (SR2.mr && SR2.mr.state !== 'inactive') SR2.mr.stop(); }
-  function spokeApi(kind, text) {
+  function spokeApi(kind, text, count, star) {
     if (isPreview()) return Promise.resolve({ preview: true });
-    return api('spoke', { kind: kind, text: text }).then(function (r) {
-      if (r.kid) { S.data.kid = r.kid; S.data.kid.spokenWeek = r.spokenWeek; var b = $('spkToday'); if (b) b.textContent = r.kid.spokenToday; var b2 = $('spkWeek'); if (b2) b2.textContent = r.spokenWeek; }
+    return api('spoke', { kind: kind, text: text, count: count || 1, star: !!star }).then(function (r) {
+      if (r.kid) { S.data.kid = r.kid; S.data.kid.spokenWeek = r.spokenWeek; var b = $('spkToday'); if (b) b.textContent = r.kid.spokenToday; var b2 = $('spkWeek'); if (b2) b2.textContent = r.spokenWeek; goalCheck(); }
       return r;
     });
   }
@@ -468,7 +468,7 @@
     if (!k.placed && !isPreview()) h += '<div class="banner gold">🧭 <b>先做個 3 分鐘小測驗</b>，幫你找到剛剛好的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">之後再說</button></div></div>';
     h += '<div class="card"><div class="between"><b style="color:var(--primary)">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
       '<div class="muted" style="margin-top:4px;">我的程度：' + TR[trackOf(k)] + '・' + LV[k.level] + '</div>' +
-      '<div class="spk"><div><b id="spkToday">' + (k.spokenToday || 0) + '</b>🗣️ 今天開口（句）</div><div><b id="spkWeek">' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口（句）</div></div></div>';
+      '<div class="spk"><div><b id="spkToday">' + (k.spokenToday || 0) + '</b>🗣️ 今天開口（句）</div><div><b id="spkWeek">' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口（句）</div></div>' + goalBar(k) + '</div>';
     if (!w) return h + '<div class="card muted">目前還沒有安排課程，請稍後再來！</div>';
     h += '<div class="phrase"><div class="muted">' + wkName(w.weekNo) + '・' + esc(w.theme) + '・🌟 本週一句</div><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div>' +
       '<div class="row" style="justify-content:center;margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.9">🔊 聽</button><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.65">🐢 慢速</button>' + selfRecBtn('phrase', w.phrase.replace(/ — /g, ' ')) + '</div><div id="fb-phrase">' + selfRecView('phrase') + '</div>' +
@@ -476,13 +476,97 @@
       (w.schoolNote ? '<div class="muted" style="margin-top:4px;">🏫 學校進度：' + esc(w.schoolNote) + '</div>' : '') + '</div>';
     var allDone = d.today.length && d.today.every(function (c) { return c.status === 'ok'; });
     h += '<div class="card"><h3>📋 今日任務 ' + (d.weekday >= 6 ? '<span class="pill gray">週末：自由選卡或休息</span>' : '') + '</h3>' +
-      (allDone ? '<div class="celebrate"><div class="big">🎉</div><b>今天的任務都完成了！</b><div class="muted">想多玩可以打開下面的「更多任務」</div></div>' : '') +
+      (allDone ? '<div class="celebrate"><div class="big">🎉</div><b>今天的任務都完成了！</b><div class="muted">還想練？打開下面的「本週其他任務」先做明天的，或玩最下面的「🚀 加碼挑戰」！</div></div>' : '') +
       d.today.map(taskCard).join('') +
-      (d.more.length ? '<details' + (d.weekday >= 6 ? ' open' : '') + '><summary>➕ 更多任務（' + d.more.length + '）</summary>' + d.more.map(taskCard).join('') + '</details>' : '') + '</div>';
+      (d.more.length ? '<details' + (d.weekday >= 6 || allDone ? ' open' : '') + '><summary>➕ 本週其他任務，明天的也可以先做（' + d.more.length + '）</summary>' + d.more.map(taskCard).join('') + '</details>' : '') + '</div>';
     h += makeCard();
     h += warmCard();
+    h += extraCard();
     h += claimCard();
     return h;
+  }
+
+  function goalBar(k) {
+    var g = k.dailyGoal || 20, n = k.spokenToday || 0, pct = Math.min(100, Math.round(n / g * 100));
+    return '<div id="goalBar" style="margin-top:8px;"><div class="between" style="font-size:.85rem;"><span>🎯 今天目標：開口 ' + g + ' 句</span><b>' + (n >= g ? '🎉 達成！' : n + ' / ' + g) + '</b></div>' +
+      '<div style="background:#e0e7ff;border-radius:6px;height:10px;margin-top:4px;"><div style="width:' + pct + '%;background:' + (n >= g ? '#10b981' : '#6366f1') + ';height:10px;border-radius:6px;"></div></div></div>';
+  }
+  function goalCheck() {
+    var k = S.data && S.data.kid; if (!k || S.role !== 'kid') return;
+    var el = $('goalBar'); if (el) el.outerHTML = goalBar(k);
+    var key = 'goal:' + (S.data.date || '') + ':' + k.id;
+    if ((k.spokenToday || 0) >= (k.dailyGoal || 20) && !GOALSEEN[key]) { GOALSEEN[key] = 1; toast('🎉 今天的開口目標達成了！還想說可以繼續「🚀 加碼挑戰」'); }
+  }
+  var GOALSEEN = {};
+
+  /* ---- 🚀 加碼挑戰：做完還想練，永遠有得練 ---- */
+  var TALK = [
+    ["What's in your bag?", '說說你的書包裡有什麼', "There's a ___ in my bag."],
+    ['What can you see in your room?', '說說你房間裡看得到什麼', 'I can see a ___.'],
+    ['What do you like?', '說說你喜歡的東西', 'I like ___.'],
+    ['Tell me about your family.', '介紹你的家人', "This is my ___. He's / She's ___."],
+    ["What's your favourite food?", '說說你最喜歡的食物', 'My favourite food is ___.'],
+    ['What are you doing now?', '說說你現在在做什麼', "I'm ___."],
+    ["What's the weather like today?", '說說今天的天氣', "It's ___ today."],
+    ["What's your favourite animal?", '說說你最喜歡的動物', "I like ___. They're ___."],
+    ['What do you do after school?', '說說你放學後做什麼', 'After school, I ___.'],
+    ['Who is your best friend?', '介紹你的好朋友', 'My best friend is ___. He / She likes ___.']
+  ];
+  var EX = { tab: 'rev', rev: null, talkI: -1, talk: [], talkOn: false, talkLeft: 0, timer: null, pw: 0 };
+  function pick(arr, n) { var a = arr.slice(), out = []; while (a.length && out.length < n) out.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return out; }
+  function extraCard() {
+    var pool = S.data.pool || { sentences: [], passages: [] };
+    var tabs = [['rev', '🔁 複習句子'], ['talk', '🗣️ 說說看'], ['read', '📖 唸別週短文']];
+    var h = '<div class="card"><h3>🚀 加碼挑戰<span class="muted">想多練就來！每完成一項 +1 星（每天最多 5 顆）</span></h3><div class="row" style="gap:4px;flex-wrap:wrap;">' +
+      tabs.map(function (t) { return '<button type="button" class="btn sm ' + (EX.tab === t[0] ? '' : 'outline') + '" style="flex:0 0 auto" data-act="exTab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (EX.tab === 'rev') {
+      if (!pool.sentences.length) return h + '<div class="muted" style="margin-top:8px;">還沒有其他週的句子，先試試「說說看」！</div></div>';
+      if (!EX.rev) EX.rev = pick(pool.sentences, 4);
+      h += EX.rev.map(function (q, i) {
+        return '<div class="sub" style="margin-top:8px;"><div class="between"><b>' + esc(q.emoji || '') + ' ' + esc(q.en) + '</b><span class="pill gray">' + esc(q.tag) + '</span></div><div class="muted">' + esc(q.zh) + '</div>' +
+          '<div class="row" style="margin-top:6px;"><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="exSpeak" data-i="' + i + '">🔊</button><button type="button" class="btn sm green" style="flex:0 0 auto" data-act="exSay" data-i="' + i + '">🎤 說</button></div>' +
+          '<div id="fb-r' + i + '">' + fbHtml('r' + i) + '</div></div>';
+      }).join('') + '<button type="button" class="btn outline" style="margin-top:8px" data-act="exShuffle">🎲 換一組</button>';
+    } else if (EX.tab === 'talk') {
+      if (EX.talkI < 0) EX.talkI = Math.floor(Math.random() * TALK.length);
+      var q = TALK[EX.talkI], pats = (S.data.week && S.data.week.patterns) || [];
+      h += '<div class="pat" style="margin-top:8px;"><div class="p">' + esc(q[0]) + '</div><div class="muted">' + esc(q[1]) + '，30 秒內說越多句越好！</div>' +
+        '<div style="margin-top:4px;"><span class="chip">' + esc(q[2]) + '</span>' + pats.map(function (p) { return '<span class="chip">' + esc(p.p) + '</span>'; }).join('') + '</div></div>' +
+        '<div class="row"><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="exTalkSpeak">🔊 聽題目</button>' +
+        (EX.talkOn ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="exTalkStop">⏹ 說完了（' + EX.talkLeft + ' 秒）</button>' : '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="exTalkGo">🎤 開始（30 秒）</button>') +
+        '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="exTalkNext">🎲 換一題</button></div>';
+      if (EX.talk.length) h += '<div style="margin-top:8px;">' + EX.talk.map(function (t, i) {
+        return '<div class="qrow"><div>' + (i + 1) + '. ' + esc(t) + '</div><button type="button" class="link" data-act="exTalkHear" data-i="' + i + '">🔊</button></div>';
+      }).join('') + '</div><div class="muted">按 🔊 可以聽英國腔怎麼念你說的句子。</div>';
+    } else {
+      if (!pool.passages.length) return h + '<div class="muted" style="margin-top:8px;">還沒有其他週的短文。</div></div>';
+      var pw = pool.passages[EX.pw % pool.passages.length];
+      h += '<div class="row" style="margin-top:8px;"><select id="exPw">' + pool.passages.map(function (p, i) { return '<option value="' + i + '"' + (i === EX.pw ? ' selected' : '') + '>' + wkName(p.weekNo) + '・' + esc(p.theme) + '（' + esc(p.tag) + '）</option>'; }).join('') + '</select></div>' +
+        readViewOf('x', pw.reading) +
+        '<div class="row" style="margin-top:6px;"><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="exReadHear">🔊 聽全文</button>' +
+        (RD.on && RD.id === 'x' ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="exReadGo">🎤 開始唸（一句一句）</button>') + '</div>';
+    }
+    return h + '</div>';
+  }
+  function exStar(n, star, msg) {
+    return spokeApi('extra', '', n, star).then(function (r) {
+      if (r && r.preview) { toast('預覽模式：不計星星'); return; }
+      toast(r && r.stars ? msg + ' +1 星' : msg); goalCheck();
+    }).catch(fail);
+  }
+  function talkLoop() {
+    if (!EX.talkOn) return;
+    listen(function (alts) {
+      var t = String(alts[0] || '').trim();
+      if (t.split(/\s+/).length >= 2) { EX.talk.push(t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')); render(); }
+      setTimeout(talkLoop, 300);
+    }, function (err) { if (EX.talkOn && (err === 'timeout' || err === 'no-speech')) { setTimeout(talkLoop, 300); return; } talkEnd(); });
+  }
+  function talkEnd() {
+    if (!EX.talkOn) return;
+    EX.talkOn = false; clearInterval(EX.timer); if (rec) { try { rec.abort(); } catch (e) {} }
+    var n = EX.talk.length; render();
+    if (n) exStar(n, n >= 3, n >= 3 ? '🗣️ 太厲害了，一口氣說了 ' + n + ' 句！' : '🗣️ 說了 ' + n + ' 句，下次挑戰 3 句以上！');
   }
 
   /* ---- 自己造句：用本週句型說出自己的句子 ---- */
@@ -513,17 +597,22 @@
   }
 
   /* ---- 朗讀短文：一句一句唸，每句都比對、示範 ---- */
-  var RD = { id: '', idx: 0, res: [], on: false };
-  function readSents() { return String(S.data.week.reading || '').match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g).map(function (x) { return x.trim(); }).filter(Boolean); }
+  var RDS = {};
+  function rst(id) { return RDS[id] || (RDS[id] = { res: [], idx: 0 }); }
+  var RD = { id: '', on: false, text: '',
+    get res() { return rst(this.id).res; }, set res(v) { rst(this.id).res = v; },
+    get idx() { return rst(this.id).idx; }, set idx(v) { rst(this.id).idx = v; } };
+  function readSents(id) { id = id || RD.id; return String((id === 'x' ? RD.text : S.data.week.reading) || '').match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g).map(function (x) { return x.replace(/^[\s—–\-'"“”‘’]+/, '').trim(); }).filter(function (x) { return /[A-Za-z]/.test(x); }); }
+  function readViewOf(id, text) { if (!(RD.on && RD.id === 'x')) RD.text = text; return readView(id); }
   function readView(id) {
-    var ss = readSents(), h = '<div class="muted" style="margin-top:8px;">👉 按「開始唸」後，<b>一次唸一句</b>，唸完系統會自動換下一句。</div>';
+    var ss = readSents(id), st = rst(id), act = RD.on && RD.id === id, h = '<div class="muted" style="margin-top:8px;">👉 按「開始唸」後，<b>一次唸一句</b>，唸完系統會自動換下一句。</div>';
     ss.forEach(function (t, i) {
-      var r = RD.res[i], cls = r ? (r.ok ? ' ok' : ' try') : (RD.on && RD.idx === i ? ' now' : '');
-      h += '<div class="rd' + cls + '">' + (r ? (r.ok ? '✅ ' : '🔁 ') : RD.on && RD.idx === i ? '🎤 ' : '') + esc(t) +
-        (r && !r.ok ? '<div class="muted">我聽到：「' + esc(r.heard || '（沒聽清楚）') + '」　<button type="button" class="link" data-act="readSpeak" data-i="' + i + '">🔊 聽這句</button><button type="button" class="link" data-act="readOne" data-i="' + i + '">🎤 再唸這句</button></div>' : '') + '</div>';
+      var r = st.res[i], cls = r ? (r.ok ? ' ok' : ' try') : (act && st.idx === i ? ' now' : '');
+      h += '<div class="rd' + cls + '">' + (r ? (r.ok ? '✅ ' : '🔁 ') : act && st.idx === i ? '🎤 ' : '') + esc(t) +
+        (r && !r.ok ? '<div class="muted">我聽到：「' + esc(r.heard || '（沒聽清楚）') + '」　<button type="button" class="link" data-act="readSpeak" data-id="' + esc(id) + '" data-i="' + i + '">🔊 聽這句</button><button type="button" class="link" data-act="readOne" data-id="' + esc(id) + '" data-i="' + i + '">🎤 再唸這句</button></div>' : '') + '</div>';
     });
-    var done = RD.res.filter(Boolean).length;
-    if (done === ss.length && ss.length) h += '<div class="say good">🎉 全部唸完了！唸對 ' + RD.res.filter(function (r) { return r && r.ok; }).length + ' / ' + ss.length + ' 句。藍色的句子可以點「🔊 聽這句」再練練看。</div>';
+    var done = st.res.filter(Boolean).length;
+    if (done === ss.length && ss.length) h += '<div class="say good">🎉 全部唸完了！唸對 ' + st.res.filter(function (r) { return r && r.ok; }).length + ' / ' + ss.length + ' 句。藍色的句子可以點「🔊 聽這句」再練練看。</div>';
     return h;
   }
   function readNext(single) {
@@ -545,6 +634,7 @@
   }
   function readFinish() {
     var ss = readSents(), heard = RD.res.map(function (r) { return r ? r.heard : ''; }).join(' / ');
+    if (RD.id === 'x') { render(); var okN = RD.res.filter(function (r) { return r && r.ok; }).length; exStar(ss.length, true, '📖 唸完一篇！唸對 ' + okN + ' / ' + ss.length + ' 句'); return; }
     FB['c' + RD.id] = null;
     cardSaid(RD.id, heard.slice(0, 190), ss.length);
   }
@@ -564,10 +654,10 @@
       if (!S.data.kid.voiceConsent) return h + '<div class="muted">需要爸媽先在家長頁面同意，才能錄音喔！</div></div>';
       return h + (ok ? '' : '<div class="acts"><button type="button" class="btn" data-act="tab" data-v="voice">🎙️ 去錄音</button></div>') + '</div>';
     }
-    if (ok) return h + (c.type === 'readAlt' ? '<div class="acts">' + (RD.on ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 再唸一遍</button>') + '</div>' : '') + '<div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div></div>';
+    if (ok) return h + (c.type === 'readAlt' ? '<div class="acts">' + (RD.on && RD.id === c.id ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 再唸一遍</button>') + '</div>' : '') + '<div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div></div>';
     h += '<div class="acts">';
     if (c.url) h += '<a class="btn sm" style="flex:0 0 auto" href="' + esc(c.url) + '" target="_blank" rel="noopener" data-act="opened">🚀 打開</a>';
-    if (c.type === 'readAlt') h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakReading">🔊 聽全文</button>' + (RD.on ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 ' + (RD.res.length ? '從第 ' + (Math.min(RD.idx, readSents().length - 1) + 1) + ' 句繼續' : '開始唸（一句一句）') + '</button>') + '</div>';
+    if (c.type === 'readAlt') h += '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakReading">🔊 聽全文</button>' + (RD.on && RD.id === c.id ? '<button type="button" class="btn sm" style="flex:0 0 auto;background:#dc2626" data-act="readStop">⏹ 先停一下</button>' : '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="readStart" data-id="' + esc(c.id) + '">🎤 ' + (rst(c.id).res.length && rst(c.id).res.filter(Boolean).length < readSents(c.id).length ? '從第 ' + (Math.min(rst(c.id).idx, readSents(c.id).length - 1) + 1) + ' 句繼續' : '開始唸（一句一句）') + '</button>') + '</div>';
     else h += '<button type="button" class="btn sm green" style="flex:0 0 auto" data-act="cardSay" data-id="' + esc(c.id) + '">🎤 做完了，說一句</button></div>';
     if (c.say) h += '<div class="muted" style="margin-top:6px;">💬 試著說：' + esc(c.say) + '</div>';
     h += '<div id="say-' + esc(c.id) + '"></div><div id="fb-c' + esc(c.id) + '">' + fbHtml('c' + c.id) + '</div>';
@@ -778,6 +868,7 @@
   function parentSet(k) {
     return '<div class="card"><h3>⚙️ ' + esc(k.name) + ' 的設定</h3>' +
       '<label class="lbl">孩子喜歡什麼？（例如：動物、足球、恐龍）</label><input id="psInterest" maxlength="100" value="' + esc(k.interests) + '">' +
+      '<label class="lbl">🎯 每天開口目標（說幾句英文算達標）</label><select id="psGoal">' + [10, 20, 30, 50].map(function (g) { return '<option value="' + g + '"' + (g === (k.dailyGoal || 20) ? ' selected' : '') + '>' + g + ' 句（約 ' + ({ 10: 5, 20: 10, 30: 15, 50: 25 })[g] + ' 分鐘）</option>'; }).join('') + '</select>' +
       '<label class="chk"><input type="checkbox" id="psRA"' + (k.hasReadAlong ? ' checked' : '') + '>手機已安裝 Google Read Along（沒有安裝也沒關係，會改派其他朗讀任務）</label>' +
       '<div class="sub" style="margin-top:12px;"><b>🎙️ 小隊語音牆同意</b><div class="muted" style="margin:6px 0;line-height:1.6;">孩子可以錄 10 秒內的英文語音給小隊朋友聽。語音只有小隊孩子、你自己、老師、總管理者聽得到，不會公開；存放在總管理者的 Google 雲端硬碟，60 天後自動刪除。你可以隨時取消同意。</div>' +
       '<label class="chk"><input type="checkbox" id="psVoice"' + (k.voiceConsent ? ' checked' : '') + '>我同意孩子使用小隊語音牆</label>' + (k.consentAt ? '<div class="muted">上次設定：' + esc(k.consentBy) + ' ' + esc(k.consentAt) + '</div>' : '') + '</div>' +
@@ -993,14 +1084,37 @@
       }, function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="warmManual" data-i="' + i + '">👂 我說了</button>'; });
       A._award = again ? null : award;
     },
+    exTab: function (el) { if (EX.talkOn) talkEnd(); EX.tab = el.getAttribute('data-v'); render(); },
+    exShuffle: function () { var pool = S.data.pool.sentences; EX.rev = pick(pool, 4); for (var i = 0; i < 4; i++) delete FB['r' + i]; render(); },
+    exSpeak: function (el) { speak(EX.rev[Number(el.getAttribute('data-i'))].en, 0.85); },
+    exSay: function (el) {
+      var i = Number(el.getAttribute('data-i')), q = EX.rev[i], box = $('fb-r' + i), first = !FB['r' + i];
+      box.innerHTML = '<div class="say">🎧 正在聽…</div>';
+      listen(function (alts, conf) {
+        var best = Math.max.apply(null, alts.map(function (a) { return score(a, q.en); }));
+        putFb('r' + i, { ok: best >= 0.8, heard: alts[0], model: q.en, conf: conf, retry: 'exSay', retryArg: i });
+        exStar(1, first, best >= 0.8 ? '🌟 說得很好！' : '👍 有開口就很棒！');
+      }, function (err) { box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div>'; });
+    },
+    exTalkSpeak: function () { speak(TALK[EX.talkI][0], 0.85); },
+    exTalkNext: function () { if (EX.talkOn) talkEnd(); EX.talkI = (EX.talkI + 1 + Math.floor(Math.random() * (TALK.length - 1))) % TALK.length; EX.talk = []; render(); },
+    exTalkHear: function (el) { speak(EX.talk[Number(el.getAttribute('data-i'))], 0.85); },
+    exTalkGo: function () {
+      EX.talk = []; EX.talkOn = true; EX.talkLeft = 30; render();
+      EX.timer = setInterval(function () { EX.talkLeft--; var b = document.querySelector('[data-act=exTalkStop]'); if (b) b.textContent = '⏹ 說完了（' + EX.talkLeft + ' 秒）'; if (EX.talkLeft <= 0) talkEnd(); }, 1000);
+      talkLoop();
+    },
+    exTalkStop: function () { talkEnd(); },
+    exReadHear: function () { var p = S.data.pool.passages[EX.pw % S.data.pool.passages.length]; speak(p.reading, 0.85); },
+    exReadGo: function () { var p = S.data.pool.passages[EX.pw % S.data.pool.passages.length]; RD.id = 'x'; RD.text = p.reading; RDS.x = { res: [], idx: 0 }; RD.on = true; readNext(false); },
     readStart: function (el) {
       var id = el.getAttribute('data-id');
       if (RD.id !== id || RD.res.filter(Boolean).length >= readSents().length) { RD.id = id; RD.idx = 0; RD.res = []; }
       RD.on = true; readNext(false);
     },
     readStop: function () { RD.on = false; if (rec) { try { rec.abort(); } catch (e) {} } render(); },
-    readSpeak: function (el) { speak(readSents()[Number(el.getAttribute('data-i'))], 0.8); },
-    readOne: function (el) { RD.idx = Number(el.getAttribute('data-i')); RD.on = true; readNext(true); },
+    readSpeak: function (el) { speak(readSents(el.getAttribute('data-id'))[Number(el.getAttribute('data-i'))], 0.8); },
+    readOne: function (el) { RD.id = el.getAttribute('data-id'); RD.idx = Number(el.getAttribute('data-i')); RD.on = true; readNext(true); },
     makeSay: function () {
       var pats = S.data.week.patterns || [], box = $('fb-make');
       box.innerHTML = '<div class="say">🎧 正在聽…用句型說一句你自己的話！</div>';
@@ -1065,7 +1179,7 @@
         .then(function () { S.sel.fbQuick = ''; toast('📨 已送出'); load(); }).catch(fail);
     },
     saveKidSet: function () {
-      api('kidSettings', asParent({ kidId: S.sel.pKid, interests: $('psInterest').value, hasReadAlong: $('psRA').checked, voiceConsent: $('psVoice').checked }))
+      api('kidSettings', asParent({ kidId: S.sel.pKid, interests: $('psInterest').value, dailyGoal: Number($('psGoal').value), hasReadAlong: $('psRA').checked, voiceConsent: $('psVoice').checked }))
         .then(function () { toast('✅ 已儲存'); load(); }).catch(fail);
     },
     parentPw: function () { api('parentResetPw', asParent({ kidId: S.sel.pKid, password: $('pwKid').value })).then(function () { $('pwKid').value = ''; toast('🔑 已重設，請告訴孩子新密碼'); }).catch(fail); },
@@ -1121,6 +1235,7 @@
     e.preventDefault(); fn(el);
   });
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'exPw') { EX.pw = Number(e.target.value); RDS.x = { res: [], idx: 0 }; render(); return; }
     if (e.target.id === 'wkSel') { S.sel.wk = Number(e.target.value); S.sel.editCard = null; render(); }
     if (e.target.id === 'auRole') { S.sel.formRole = e.target.value; S.sel.auUser = $('auUser').value; S.sel.auName = $('auName').value; render(); }
   });
