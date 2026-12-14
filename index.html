@@ -151,7 +151,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-14b';
+  var APP_V = '2026-12-14c';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -450,8 +450,16 @@
     else if (m === 'teacher') p = api('teacherHome');
     else if (m === 'parent') p = api('parentHome', asParent());
     else p = api('adminHome').then(function (r) { S.admin = r; buildRoleSwitch(); $('roleSwitch').value = 'admin'; return r; });
-    return p.then(function (r) { S.data = r; render(); if (S.tab === 'voice' || S.tab === 'voices') loadVoices(); })
+    return p.then(function (r) { S.data = r; render(); if (S.tab === 'voice' || S.tab === 'voices') loadVoices(); pollDrafts(); })
       .catch(function (e) { $('main').innerHTML = '<div class="card"><div class="err">' + esc(e.message) + '</div><button class="btn outline" style="margin-top:10px" data-act="reload">🔄 重新載入</button></div>'; });
+  }
+  // 教材庫有「整理中」的教材時，每 20 秒自動更新一次（只在拍照上傳頁、而且沒有在編輯草稿時）
+  var pollT = null;
+  function pollDrafts() {
+    clearTimeout(pollT);
+    var dr = (S.data && S.data.drafts) || [];
+    if (S.mode !== 'teacher' || S.tab !== 'up' || !dr.some(function (x) { return x.status === 'queued' || x.status === 'working'; })) return;
+    pollT = setTimeout(function () { if (S.mode === 'teacher' && S.tab === 'up' && !UP.draft && !UP.busy && !document.hidden) load(); else pollDrafts(); }, 20000);
   }
   function loadVoices() {
     api('voiceList', asParent()).then(function (r) { S.voices = r.voices; render(); }).catch(fail);
@@ -922,7 +930,10 @@
           var cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
           cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
           var url = cv.toDataURL('image/jpeg', 0.8);
-          ok({ mime: 'image/jpeg', data: url.split(',')[1], thumb: url });
+          var ms = Math.min(1, 140 / Math.max(img.width, img.height)), mc = document.createElement('canvas');
+          mc.width = Math.round(img.width * ms); mc.height = Math.round(img.height * ms);
+          mc.getContext('2d').drawImage(img, 0, 0, mc.width, mc.height);
+          ok({ mime: 'image/jpeg', data: url.split(',')[1], thumb: url, mini: mc.toDataURL('image/jpeg', 0.6) });
         };
         img.onerror = function () { bad(new Error('這個檔案不是照片')); };
         img.src = fr.result;
@@ -935,8 +946,8 @@
     var h = '<div class="card"><h3>📷 拍照上傳教材<span class="muted">AI 自動整理成本週練習</span></h3>';
     if (!ai.configured) h += '<div class="banner gold">⚠️ 還沒設定 AI 金鑰，請總管理者到「📌 摘要」設定後才能使用。</div>';
     var cur = [d.week, d.week2].filter(Boolean).map(function (w) { return w.weekNo; });
-    UP.week = UP.week || (cur[0] || (d.weeks[0] && d.weeks[0].weekNo));
-    h += '<label class="lbl">要放到哪一週？</label><select id="upWeek">' + d.weeks.map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === UP.week ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (cur.indexOf(w.weekNo) >= 0 ? '・本週' : '') + '</option>'; }).join('') + '</select>' +
+    if (UP.week === undefined) UP.week = 0;
+    h += '<label class="lbl">要放到哪一週？</label><select id="upWeek"><option value="0"' + (!UP.week ? ' selected' : '') + '>🤖 讓 AI 看照片判斷（建議）</option>' + d.weeks.map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === UP.week ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (cur.indexOf(w.weekNo) >= 0 ? '・本週' : '') + '</option>'; }).join('') + '</select>' +
       '<label class="lbl">拍課本、講義或白板（最多 4 張，印刷字最準）</label>' +
       (UP.files.length < 4 ? '<div class="row" style="gap:8px;margin-top:4px;">' +
         '<label class="btn green" style="flex:1;text-align:center;position:relative;overflow:hidden;">📷 拍照<input type="file" id="upCam" class="upIn" accept="image/*" capture="environment" style="position:absolute;inset:0;opacity:0;cursor:pointer;"></label>' +
@@ -945,23 +956,48 @@
         : '<div class="muted" style="margin-top:4px;">已選滿 4 張</div>') +
       (UP.files.length ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px;">' + UP.files.map(function (f, i) { return '<div style="position:relative;flex:0 0 auto"><img src="' + f.thumb + '" style="width:72px;height:72px;object-fit:cover;border-radius:8px;"><button type="button" class="link" style="position:absolute;top:-6px;right:-6px;background:#fff;border-radius:50%;" data-act="upDel" data-i="' + i + '">✕</button></div>'; }).join('') + '</div>' : '') +
       '<label class="lbl">備註（可不填，例如「重點是 Unit 4 的對話」）</label><input id="upNote" maxlength="200" value="' + esc(UP.note || '') + '">' +
-      '<button type="button" class="btn green" style="margin-top:10px" data-act="upGo"' + (UP.busy || !UP.files.length || !ai.configured ? ' disabled' : '') + '>' + (UP.busy ? '⏳ AI 整理中…（約 20～40 秒）' : '✨ 上傳並自動整理') + '</button></div>';
+      '<button type="button" class="btn green" style="margin-top:10px" data-act="upGo"' + (UP.busy || !UP.files.length || !ai.configured ? ' disabled' : '') + '>' + (UP.busy ? '⏳ 上傳中…' : '✨ 上傳並自動整理') + '</button>' +
+      '<div class="muted" style="margin-top:6px;">上傳後 AI 會在背景整理（約 1～3 分鐘），可以先離開，整理好會出現在下面的教材庫。</div></div>';
     if (UP.draft) h += draftEditor(UP.draft);
-    var list = (d.drafts || []).filter(function (x) { return !UP.draft || x.id !== UP.draft.id; });
-    if (list.length) h += '<div class="card"><h3>🗂️ 最近整理的教材</h3>' + list.map(function (x) {
-      var st = { draft: '⏳ 等待套用（隔天早上自動套用）', flagged: '⚠️ 需要看一下', applied: '✅ 已套用', discarded: '🗑️ 不用了' }[x.status] || x.status;
-      return '<div class="qrow"><div>' + wkName(x.weekNo) + '・' + esc((x.data && x.data.theme) || '') + '<div class="muted">' + esc(x.createdAt) + ' ' + esc(x.by) + '｜' + st + '</div></div>' +
-        (x.status === 'draft' || x.status === 'flagged' ? '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="draftOpen" data-id="' + esc(x.id) + '">打開</button>' : '') + '</div>';
-    }).join('') + '</div>';
+    h += materialLib(d.drafts || []);
     return h;
+  }
+  var DST = { queued: ['⏳', 'AI 整理中', 'gray'], working: ['⏳', 'AI 整理中', 'gray'], draft: ['📝', '整理好了，等你確認（隔天早上會自動套用）', 'blue'],
+    flagged: ['⚠️', '需要看一下', 'gold'], applied: ['✅', '已套用', 'green'], discarded: ['🗑️', '不用了', 'gray'], failed: ['❌', '整理失敗', 'red'] };
+  function materialLib(list) {
+    list = list.filter(function (x) { return !UP.draft || x.id !== UP.draft.id; });
+    if (!list.length) return '';
+    var busy = list.some(function (x) { return x.status === 'queued' || x.status === 'working'; });
+    return '<div class="card"><h3>🗂️ 教材庫<span class="muted">老師上傳過的所有教材</span></h3>' + list.map(function (x) {
+      var st = DST[x.status] || ['', x.status, 'gray'], v = x.data || {};
+      var thumbs = (x.thumbs || []).map(function (t) { return '<img src="' + t + '" style="width:48px;height:48px;object-fit:cover;border-radius:6px;">'; }).join('');
+      var where = x.weekNo ? wkName(x.weekNo) : (x.status === 'queued' || x.status === 'working' ? 'AI 判斷中' : '還沒決定週次');
+      var info = '';
+      if (x.reason && (x.status === 'draft' || x.status === 'flagged' || x.status === 'applied')) info += '<div class="muted">🤖 ' + (x.suggestWeek ? '建議放' + wkName(x.suggestWeek) + '：' : '') + esc(x.reason) + '</div>';
+      if (x.error && (x.status === 'queued' || x.status === 'failed')) info += '<div class="muted">' + (x.status === 'failed' ? '❌ ' : '⏳ ') + esc(x.error) + '</div>';
+      if (x.status === 'applied' && x.appliedAt) info += '<div class="muted">套用時間：' + esc(x.appliedAt) + '</div>';
+      var btns = '';
+      if (x.status === 'draft' || x.status === 'flagged') btns += '<button type="button" class="btn sm green" data-act="draftOpen" data-id="' + esc(x.id) + '">確認／修改</button>';
+      if (x.status === 'applied') btns += '<button type="button" class="btn sm outline" data-act="draftOpen" data-id="' + esc(x.id) + '">看內容／改放別週</button>';
+      if (x.status === 'failed' || x.status === 'discarded' || x.status === 'flagged') btns += '<button type="button" class="btn sm outline" data-act="draftRetry" data-id="' + esc(x.id) + '">🔄 重新整理</button>';
+      if (x.status === 'failed') btns += '<button type="button" class="btn sm outline" data-act="draftDiscard" data-id="' + esc(x.id) + '">🗑️</button>';
+      return '<div class="qrow" style="align-items:flex-start;gap:8px;"><div style="display:flex;gap:4px;flex:0 0 auto;">' + thumbs + '</div><div style="flex:1;min-width:0;">' +
+        '<div><b>' + st[0] + ' ' + esc(where) + (v.theme ? '・' + esc(v.theme) : '') + '</b></div>' +
+        '<div class="muted">' + esc(st[1]) + '｜' + esc(x.createdAt) + ' ' + esc(x.by) + (x.note ? '｜備註：' + esc(x.note) : '') + '</div>' + info +
+        (btns ? '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;">' + btns + '</div>' : '') + '</div></div>';
+    }).join('') + (busy ? '<div class="muted" style="margin-top:6px;">⏳ 有教材正在整理，這個頁面會自動更新。</div>' : '') + '</div>';
   }
   function draftEditor(x) {
     var v = x.data || {}, f = function (id, label, val, big) {
       return '<label class="lbl">' + label + '</label>' + (big ? '<textarea id="' + id + '" rows="4">' + esc(val || '') + '</textarea>' : '<input id="' + id + '" value="' + esc(val || '') + '">');
     };
-    var h = '<div class="card"><h3>📝 ' + wkName(x.weekNo) + ' 的草稿<span class="muted">可以直接改字，再按套用</span></h3>';
+    var h = '<div class="card"><h3>📝 教材草稿<span class="muted">可以直接改字，再按套用</span></h3>';
+    var wsel = (S.data.weeks || []).map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === x.weekNo ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (w.weekNo === x.suggestWeek ? '・🤖 AI 建議' : '') + '</option>'; }).join('');
+    h += '<label class="lbl">放到哪一週</label><select id="dfWeek">' + (x.weekNo ? '' : '<option value="0">請選一週</option>') + wsel + '</select>';
+    if (x.reason) h += '<div class="banner blue">🤖 ' + (x.suggestWeek ? 'AI 建議放' + wkName(x.suggestWeek) + '：' : '') + esc(x.reason) + '</div>';
+    if (x.status === 'applied') h += '<div class="muted">這份已經套用過（' + esc(x.appliedAt) + '）。改了內容或週次後再按套用，會覆蓋那一週。</div>';
     if (v.readable === false) h += '<div class="banner gold">⚠️ AI 看不清楚這些照片，建議重拍（光線充足、拍正、字清楚）。</div>';
-    h += x.problems.length ? '<div class="banner gold">⚠️ 自動檢查發現：' + x.problems.map(esc).join('；') + '</div>' : '<div class="banner blue">✅ 自動檢查通過。沒空的話不用按，隔天早上會自動套用。</div>';
+    if (x.status !== 'applied') h += x.problems.length ? '<div class="banner gold">⚠️ 自動檢查發現：' + x.problems.map(esc).join('；') + '</div>' : '<div class="banner blue">✅ 自動檢查通過。沒空的話不用按，隔天早上會自動套用。</div>';
     if (v.notes) h += '<div class="muted">🤖 AI 說明：' + esc(v.notes) + '</div>';
     h += f('dfTheme', '本週主題', v.theme) + f('dfSchool', '🏫 學校進度', v.schoolNote) + f('dfPhrase', '🌟 本週一句（問句 — 答句）', v.phrase) + f('dfPhraseZh', '本週一句的中文', v.phraseZh) + f('dfTip', '🇬🇧 英式小提醒', v.tip) +
       f('dfWords', '單字（用逗號分隔）', (v.words || []).join(', ')) +
@@ -969,7 +1005,7 @@
       f('dfReading', '📖 朗讀短文', v.reading, true) +
       f('dfPats', '✏️ 造句句型（一行一個：句型 | 提示字用逗號分隔）', (v.patterns || []).map(function (p) { return p.p + ' | ' + (p.ex || []).join(', '); }).join('\n'), true) +
       f('dfLife', '🏠 生活任務', v.lifeTask, true) + f('dfVoice', '🎙️ 小隊語音題目', v.voicePrompt);
-    h += '<div class="row" style="margin-top:12px;"><button type="button" class="btn green" data-act="draftApply" data-id="' + esc(x.id) + '">✅ 套用到' + wkName(x.weekNo) + '</button><button type="button" class="btn outline" style="flex:0 0 auto" data-act="draftDiscard" data-id="' + esc(x.id) + '">🗑️ 不要了</button></div></div>';
+    h += '<div class="row" style="margin-top:12px;"><button type="button" class="btn green" data-act="draftApply" data-id="' + esc(x.id) + '">✅ 套用</button><button type="button" class="btn outline" style="flex:0 0 auto" data-act="draftDiscard" data-id="' + esc(x.id) + '">🗑️ 不要了</button></div></div>';
     return h;
   }
   function draftCollect(x) {
@@ -1216,15 +1252,18 @@
     upGo: function () {
       if (!UP.files.length) return;
       UP.week = Number($('upWeek').value); UP.busy = true; UP.draft = null; var note = $('upNote').value; UP.note = note; render();
-      api('aiDraft', { weekNo: UP.week, note: note, images: UP.files.map(function (f) { return { mime: f.mime, data: f.data }; }) }).then(function (r) {
-        UP.busy = false; UP.files = []; UP.note = ''; UP.draft = r.draft; toast(r.draft.problems.length ? '⚠️ 整理好了，有幾個地方要看一下' : '✨ 整理好了！看一下再按套用'); load();
+      api('aiDraft', { weekNo: UP.week, note: note, images: UP.files.map(function (f) { return { mime: f.mime, data: f.data }; }), thumbs: UP.files.map(function (f) { return f.mini; }) }).then(function (r) {
+        UP.busy = false; UP.files = []; UP.note = ''; UP.week = 0; UP.draft = null; toast('📨 收到了！AI 正在整理（約 1～3 分鐘），整理好會出現在教材庫'); load();
       }).catch(function (e) { UP.busy = false; render(); fail(e); });
     },
     draftOpen: function (el) { UP.draft = (S.data.drafts || []).filter(function (x) { return x.id === el.getAttribute('data-id'); })[0] || null; render(); },
     draftApply: function (el) {
       var x = UP.draft; if (!x) return;
-      api('draftApply', { id: x.id, data: draftCollect(x) }).then(function () { toast('✅ 已套用到' + wkName(x.weekNo) + '，孩子重新整理就看得到'); UP.draft = null; load(); }).catch(fail);
+      var wk = Number(($('dfWeek') || {}).value || x.weekNo || 0);
+      if (!wk) { toast('請先選要放到哪一週', true); return; }
+      api('draftApply', { id: x.id, weekNo: wk, data: draftCollect(x) }).then(function () { toast('✅ 已套用到' + wkName(wk) + '，孩子重新整理就看得到'); UP.draft = null; load(); }).catch(fail);
     },
+    draftRetry: function (el) { api('draftRetry', { id: el.getAttribute('data-id') }).then(function () { UP.draft = null; toast('🔄 已重新排隊，AI 整理好會出現在教材庫'); load(); }).catch(fail); },
     draftDiscard: function (el) { api('draftDiscard', { id: el.getAttribute('data-id') }).then(function () { UP.draft = null; toast('已刪除草稿'); load(); }).catch(fail); },
     aiKeySave: function () {
       var k = $('aiKey').value.trim(); if (!k) { toast('請先貼上金鑰', true); return; }
