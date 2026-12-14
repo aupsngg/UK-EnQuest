@@ -917,9 +917,13 @@
     UP.week = UP.week || (cur[0] || (d.weeks[0] && d.weeks[0].weekNo));
     h += '<label class="lbl">要放到哪一週？</label><select id="upWeek">' + d.weeks.map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === UP.week ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (cur.indexOf(w.weekNo) >= 0 ? '・本週' : '') + '</option>'; }).join('') + '</select>' +
       '<label class="lbl">拍課本、講義或白板（最多 4 張，印刷字最準）</label>' +
-      '<input type="file" id="upFile" accept="image/*" capture="environment" multiple>' +
+      (UP.files.length < 4 ? '<div class="row" style="gap:8px;margin-top:4px;">' +
+        '<label class="btn green" style="flex:1;text-align:center;position:relative;overflow:hidden;">📷 拍照<input type="file" id="upCam" class="upIn" accept="image/*" capture="environment" style="position:absolute;inset:0;opacity:0;cursor:pointer;"></label>' +
+        '<label class="btn outline" style="flex:1;text-align:center;position:relative;overflow:hidden;">🖼️ 從相簿選<input type="file" id="upFile" class="upIn" accept="image/*" multiple style="position:absolute;inset:0;opacity:0;cursor:pointer;"></label></div>' +
+        '<div class="muted" style="margin-top:4px;">' + (UP.files.length ? '已選 ' + UP.files.length + ' 張，還可以再加 ' + (4 - UP.files.length) + ' 張' : '可以一張一張拍，也可以從相簿一次選多張') + '</div>'
+        : '<div class="muted" style="margin-top:4px;">已選滿 4 張</div>') +
       (UP.files.length ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px;">' + UP.files.map(function (f, i) { return '<div style="position:relative;flex:0 0 auto"><img src="' + f.thumb + '" style="width:72px;height:72px;object-fit:cover;border-radius:8px;"><button type="button" class="link" style="position:absolute;top:-6px;right:-6px;background:#fff;border-radius:50%;" data-act="upDel" data-i="' + i + '">✕</button></div>'; }).join('') + '</div>' : '') +
-      '<label class="lbl">備註（可不填，例如「重點是 Unit 4 的對話」）</label><input id="upNote" maxlength="200">' +
+      '<label class="lbl">備註（可不填，例如「重點是 Unit 4 的對話」）</label><input id="upNote" maxlength="200" value="' + esc(UP.note || '') + '">' +
       '<button type="button" class="btn green" style="margin-top:10px" data-act="upGo"' + (UP.busy || !UP.files.length || !ai.configured ? ' disabled' : '') + '>' + (UP.busy ? '⏳ AI 整理中…（約 20～40 秒）' : '✨ 上傳並自動整理') + '</button></div>';
     if (UP.draft) h += draftEditor(UP.draft);
     var list = (d.drafts || []).filter(function (x) { return !UP.draft || x.id !== UP.draft.id; });
@@ -1190,9 +1194,9 @@
     upDel: function (el) { UP.files.splice(Number(el.getAttribute('data-i')), 1); render(); },
     upGo: function () {
       if (!UP.files.length) return;
-      UP.week = Number($('upWeek').value); UP.busy = true; UP.draft = null; var note = $('upNote').value; render();
+      UP.week = Number($('upWeek').value); UP.busy = true; UP.draft = null; var note = $('upNote').value; UP.note = note; render();
       api('aiDraft', { weekNo: UP.week, note: note, images: UP.files.map(function (f) { return { mime: f.mime, data: f.data }; }) }).then(function (r) {
-        UP.busy = false; UP.files = []; UP.draft = r.draft; toast(r.draft.problems.length ? '⚠️ 整理好了，有幾個地方要看一下' : '✨ 整理好了！看一下再按套用'); load();
+        UP.busy = false; UP.files = []; UP.note = ''; UP.draft = r.draft; toast(r.draft.problems.length ? '⚠️ 整理好了，有幾個地方要看一下' : '✨ 整理好了！看一下再按套用'); load();
       }).catch(function (e) { UP.busy = false; render(); fail(e); });
     },
     draftOpen: function (el) { UP.draft = (S.data.drafts || []).filter(function (x) { return x.id === el.getAttribute('data-id'); })[0] || null; render(); },
@@ -1334,10 +1338,11 @@
     e.preventDefault(); fn(el);
   });
   document.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'upFile') {
-      var fl = Array.prototype.slice.call(e.target.files || []).slice(0, 4 - UP.files.length);
-      UP.week = Number($('upWeek').value);
-      Promise.all(fl.map(compressImg)).then(function (arr) { UP.files = UP.files.concat(arr).slice(0, 4); render(); }).catch(fail);
+    if (e.target && (e.target.id === 'upFile' || e.target.id === 'upCam')) {
+      var inp = e.target, fl = Array.prototype.slice.call(inp.files || []).slice(0, 4 - UP.files.length);
+      UP.week = Number($('upWeek').value); UP.note = ($('upNote') || {}).value || UP.note || '';
+      Promise.all(fl.map(compressImg)).then(function (arr) { inp.value = ''; UP.files = UP.files.concat(arr).slice(0, 4); render(); })
+        .catch(function (err) { inp.value = ''; fail(err); });
       return;
     }
     if (e.target && e.target.id === 'upWeek') { UP.week = Number(e.target.value); return; }
