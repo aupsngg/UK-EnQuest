@@ -150,6 +150,27 @@
   var qs = new URLSearchParams(location.search);
   if (qs.get('api')) API_URL = qs.get('api');
 
+  /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
+  var APP_V = '2026-12-14b';
+  if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
+  var verShown = false, verLast = 0;
+  function checkVersion() {
+    if (verShown || qs.get('api') || Date.now() - verLast < 60000) return;
+    verLast = Date.now();
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.v || j.v === APP_V || verShown) return;
+      verShown = true;
+      var b = document.createElement('button'); b.type = 'button'; b.id = 'newVer';
+      b.textContent = '🆕 網站有新版本，點這裡更新' + (j.note ? '（' + j.note + '）' : '');
+      b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:9999;padding:14px;border:0;border-radius:14px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25);';
+      b.onclick = function () { var q = new URLSearchParams(location.search); q.set('u', Date.now()); location.replace(location.pathname + '?' + q + location.hash); };
+      document.body.appendChild(b);
+    }).catch(function () {});
+  }
+  setTimeout(checkVersion, 3000);
+  setInterval(checkVersion, 10 * 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkVersion(); });
+
   var AVATARS = ['🦁','🐰','🐻','🦊','🐼','🐶','🐱','🐯','🦄','🦖','🐧','🐨','🚀','⚽','🌈','🎸'];
   var LV = { 1: '🟢 入門', 2: '🟡 基礎', 3: '🔴 進階' };
   var TR = { 1: '📗 初級', 2: '📘 中級' };
