@@ -881,13 +881,84 @@
     var d = S.data;
     S.tab = S.tab || (d.pending.length ? 'fb' : 'kids');
     var n = d.pending.length + d.reports.length;
-    var h = tabs([['fb', '📬 待處理' + (n ? '(' + n + ')' : '')], ['kids', '📊 進度'], ['week', '📅 週次'], ['cards', '🃏 任務卡']], S.tab);
+    var h = tabs([['up', '📷 拍照上傳'], ['fb', '📬 待處理' + (n ? '(' + n + ')' : '')], ['kids', '📊 進度'], ['week', '📅 週次'], ['cards', '🃏 任務卡']], S.tab);
+    if (S.tab === 'up') h += teacherUpload();
     if (S.tab === 'fb') h += teacherFb();
     if (S.tab === 'kids') h += teacherKids();
     if (S.tab === 'week') h += teacherWeek();
     if (S.tab === 'cards') h += teacherCards();
     return h;
   }
+  /* ---- 📷 拍照上傳 → AI 整理成練習資料 ---- */
+  var UP = { files: [], busy: false, draft: null };
+  function compressImg(file) {
+    return new Promise(function (ok, bad) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var mx = 1600, sc = Math.min(1, mx / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas'); cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          var url = cv.toDataURL('image/jpeg', 0.8);
+          ok({ mime: 'image/jpeg', data: url.split(',')[1], thumb: url });
+        };
+        img.onerror = function () { bad(new Error('這個檔案不是照片')); };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function teacherUpload() {
+    var d = S.data, ai = d.ai || {};
+    var h = '<div class="card"><h3>📷 拍照上傳教材<span class="muted">AI 自動整理成本週練習</span></h3>';
+    if (!ai.configured) h += '<div class="banner gold">⚠️ 還沒設定 AI 金鑰，請總管理者到「📌 摘要」設定後才能使用。</div>';
+    var cur = [d.week, d.week2].filter(Boolean).map(function (w) { return w.weekNo; });
+    UP.week = UP.week || (cur[0] || (d.weeks[0] && d.weeks[0].weekNo));
+    h += '<label class="lbl">要放到哪一週？</label><select id="upWeek">' + d.weeks.map(function (w) { return '<option value="' + w.weekNo + '"' + (w.weekNo === UP.week ? ' selected' : '') + '>' + wkName(w.weekNo) + '（' + esc(String(w.start).slice(5)) + '）' + esc(w.theme) + (cur.indexOf(w.weekNo) >= 0 ? '・本週' : '') + '</option>'; }).join('') + '</select>' +
+      '<label class="lbl">拍課本、講義或白板（最多 4 張，印刷字最準）</label>' +
+      '<input type="file" id="upFile" accept="image/*" capture="environment" multiple>' +
+      (UP.files.length ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px;">' + UP.files.map(function (f, i) { return '<div style="position:relative;flex:0 0 auto"><img src="' + f.thumb + '" style="width:72px;height:72px;object-fit:cover;border-radius:8px;"><button type="button" class="link" style="position:absolute;top:-6px;right:-6px;background:#fff;border-radius:50%;" data-act="upDel" data-i="' + i + '">✕</button></div>'; }).join('') + '</div>' : '') +
+      '<label class="lbl">備註（可不填，例如「重點是 Unit 4 的對話」）</label><input id="upNote" maxlength="200">' +
+      '<button type="button" class="btn green" style="margin-top:10px" data-act="upGo"' + (UP.busy || !UP.files.length || !ai.configured ? ' disabled' : '') + '>' + (UP.busy ? '⏳ AI 整理中…（約 20～40 秒）' : '✨ 上傳並自動整理') + '</button></div>';
+    if (UP.draft) h += draftEditor(UP.draft);
+    var list = (d.drafts || []).filter(function (x) { return !UP.draft || x.id !== UP.draft.id; });
+    if (list.length) h += '<div class="card"><h3>🗂️ 最近整理的教材</h3>' + list.map(function (x) {
+      var st = { draft: '⏳ 等待套用（隔天早上自動套用）', flagged: '⚠️ 需要看一下', applied: '✅ 已套用', discarded: '🗑️ 不用了' }[x.status] || x.status;
+      return '<div class="qrow"><div>' + wkName(x.weekNo) + '・' + esc((x.data && x.data.theme) || '') + '<div class="muted">' + esc(x.createdAt) + ' ' + esc(x.by) + '｜' + st + '</div></div>' +
+        (x.status === 'draft' || x.status === 'flagged' ? '<button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="draftOpen" data-id="' + esc(x.id) + '">打開</button>' : '') + '</div>';
+    }).join('') + '</div>';
+    return h;
+  }
+  function draftEditor(x) {
+    var v = x.data || {}, f = function (id, label, val, big) {
+      return '<label class="lbl">' + label + '</label>' + (big ? '<textarea id="' + id + '" rows="4">' + esc(val || '') + '</textarea>' : '<input id="' + id + '" value="' + esc(val || '') + '">');
+    };
+    var h = '<div class="card"><h3>📝 ' + wkName(x.weekNo) + ' 的草稿<span class="muted">可以直接改字，再按套用</span></h3>';
+    if (v.readable === false) h += '<div class="banner gold">⚠️ AI 看不清楚這些照片，建議重拍（光線充足、拍正、字清楚）。</div>';
+    h += x.problems.length ? '<div class="banner gold">⚠️ 自動檢查發現：' + x.problems.map(esc).join('；') + '</div>' : '<div class="banner blue">✅ 自動檢查通過。沒空的話不用按，隔天早上會自動套用。</div>';
+    if (v.notes) h += '<div class="muted">🤖 AI 說明：' + esc(v.notes) + '</div>';
+    h += f('dfTheme', '本週主題', v.theme) + f('dfSchool', '🏫 學校進度', v.schoolNote) + f('dfPhrase', '🌟 本週一句（問句 — 答句）', v.phrase) + f('dfPhraseZh', '本週一句的中文', v.phraseZh) + f('dfTip', '🇬🇧 英式小提醒', v.tip) +
+      f('dfWords', '單字（用逗號分隔）', (v.words || []).join(', ')) +
+      f('dfWarm', '🔥 暖身句（一行一句：英文 | 中文）', (v.warmups || []).map(function (q) { return q.en + ' | ' + q.zh; }).join('\n'), true) +
+      f('dfReading', '📖 朗讀短文', v.reading, true) +
+      f('dfPats', '✏️ 造句句型（一行一個：句型 | 提示字用逗號分隔）', (v.patterns || []).map(function (p) { return p.p + ' | ' + (p.ex || []).join(', '); }).join('\n'), true) +
+      f('dfLife', '🏠 生活任務', v.lifeTask, true) + f('dfVoice', '🎙️ 小隊語音題目', v.voicePrompt);
+    h += '<div class="row" style="margin-top:12px;"><button type="button" class="btn green" data-act="draftApply" data-id="' + esc(x.id) + '">✅ 套用到' + wkName(x.weekNo) + '</button><button type="button" class="btn outline" style="flex:0 0 auto" data-act="draftDiscard" data-id="' + esc(x.id) + '">🗑️ 不要了</button></div></div>';
+    return h;
+  }
+  function draftCollect(x) {
+    var g = function (id) { var e = $(id); return e ? e.value.trim() : ''; }, old = (x.data && x.data.warmups) || [];
+    return {
+      readable: true, theme: g('dfTheme'), schoolNote: g('dfSchool'), phrase: g('dfPhrase'), phraseZh: g('dfPhraseZh'), tip: g('dfTip'),
+      words: g('dfWords').split(/[,，、]/).map(function (s) { return s.trim(); }).filter(Boolean),
+      warmups: g('dfWarm').split('\n').map(function (l, i) { var a = l.split('|'); return { emoji: (old[i] && old[i].emoji) || '💬', en: (a[0] || '').trim(), zh: (a[1] || '').trim() }; }).filter(function (q) { return q.en; }),
+      reading: g('dfReading'),
+      patterns: g('dfPats').split('\n').map(function (l) { var a = l.split('|'); return { p: (a[0] || '').trim(), ex: (a[1] || '').split(/[,，、]/).map(function (s) { return s.trim(); }).filter(Boolean) }; }).filter(function (p) { return p.p.indexOf('___') >= 0; }),
+      lifeTask: g('dfLife'), voicePrompt: g('dfVoice'), notes: (x.data && x.data.notes) || ''
+    };
+  }
+
   function fbHead(f) {
     return '<div class="between"><b>' + esc(f.kidAvatar) + ' ' + esc(f.kidName) + '</b><span class="muted">' + esc(f.createdAt) + '</span></div>' +
       '<div style="margin:6px 0;"><span class="pill">' + SRC[f.source] + '</span>' + (f.quick ? '<span class="pill ' + (f.quick === '主動用出英文' ? 'gold' : /難|吃力/.test(f.quick) ? 'red' : '') + '">' + esc(f.quick) + '</span>' : '') +
@@ -977,6 +1048,15 @@
   }
   function adminSum() {
     var d = S.data, h = '<div class="banner blue">🔑 右上角可以切換成教學、家長或孩子視角。家長回饋與任務卡請到「教學視角」處理。</div>';
+    var ai = d.ai || {};
+    h += '<div class="card"><h3>🤖 AI 教材整理' + (ai.configured ? '<span class="pill green">已啟用</span>' : '<span class="pill gray">未設定</span>') + '</h3>' +
+      '<div class="muted">老師在「📷 拍照上傳」拍教材，AI 會自動整理成練習。只會把教材照片送給 Google Gemini，孩子的資料不會送出。</div>' +
+      (ai.configured ? '<div class="muted" style="margin-top:4px;">模型：' + esc(ai.model) + '｜確認時間：' + esc(ai.checkedAt) + '</div>' : '') +
+      '<label class="lbl">Gemini API 金鑰（從 Google AI Studio 複製貼上）</label><input id="aiKey" type="password" autocomplete="off" placeholder="' + (ai.configured ? '已設定；要更換才需要重新貼上' : '貼上金鑰') + '">' +
+      '<button type="button" class="btn outline" style="margin-top:6px" data-act="aiKeySave">💾 儲存並測試</button></div>';
+    if ((d.flagged || []).length) h += '<div class="card"><h3>⚠️ 需要看一下的教材草稿（' + d.flagged.length + '）</h3>' + d.flagged.map(function (x) {
+      return '<div class="qrow"><div>' + wkName(x.weekNo) + '・' + esc((x.data && x.data.theme) || '') + '<div class="muted">' + esc(x.by) + ' ' + esc(x.createdAt) + '｜' + x.problems.map(esc).join('；') + '</div></div></div>';
+    }).join('') + '<div class="muted">請切換到「教學視角 → 📷 拍照上傳」打開草稿修改。</div></div>';
     h += '<div class="card"><h3>🔗 失效連結（' + d.broken.length + '）<button type="button" class="btn sm outline" data-act="runChecks">立即檢查</button></h3>' +
       (d.broken.length ? d.broken.map(function (c) { return '<div class="qrow"><div>' + wkName(c.weekNo) + '：' + esc(c.title) + '<div class="muted" style="word-break:break-all;">' + esc(c.url) + '（' + esc(c.linkChecked) + '）</div></div></div>'; }).join('') : '<div class="muted">✅ 目前沒有失效連結（系統每週一早上自動檢查）</div>') + '</div>';
     h += '<div class="card"><h3>🚩 孩子的回報（' + d.reports.length + '）</h3>' + (d.reports.length ? d.reports.map(function (r) {
@@ -1107,6 +1187,25 @@
     exTalkStop: function () { talkEnd(); },
     exReadHear: function () { var p = S.data.pool.passages[EX.pw % S.data.pool.passages.length]; speak(p.reading, 0.85); },
     exReadGo: function () { var p = S.data.pool.passages[EX.pw % S.data.pool.passages.length]; RD.id = 'x'; RD.text = p.reading; RDS.x = { res: [], idx: 0 }; RD.on = true; readNext(false); },
+    upDel: function (el) { UP.files.splice(Number(el.getAttribute('data-i')), 1); render(); },
+    upGo: function () {
+      if (!UP.files.length) return;
+      UP.week = Number($('upWeek').value); UP.busy = true; UP.draft = null; var note = $('upNote').value; render();
+      api('aiDraft', { weekNo: UP.week, note: note, images: UP.files.map(function (f) { return { mime: f.mime, data: f.data }; }) }).then(function (r) {
+        UP.busy = false; UP.files = []; UP.draft = r.draft; toast(r.draft.problems.length ? '⚠️ 整理好了，有幾個地方要看一下' : '✨ 整理好了！看一下再按套用'); load();
+      }).catch(function (e) { UP.busy = false; render(); fail(e); });
+    },
+    draftOpen: function (el) { UP.draft = (S.data.drafts || []).filter(function (x) { return x.id === el.getAttribute('data-id'); })[0] || null; render(); },
+    draftApply: function (el) {
+      var x = UP.draft; if (!x) return;
+      api('draftApply', { id: x.id, data: draftCollect(x) }).then(function () { toast('✅ 已套用到' + wkName(x.weekNo) + '，孩子重新整理就看得到'); UP.draft = null; load(); }).catch(fail);
+    },
+    draftDiscard: function (el) { api('draftDiscard', { id: el.getAttribute('data-id') }).then(function () { UP.draft = null; toast('已刪除草稿'); load(); }).catch(fail); },
+    aiKeySave: function () {
+      var k = $('aiKey').value.trim(); if (!k) { toast('請先貼上金鑰', true); return; }
+      toast('⏳ 測試金鑰中…');
+      api('aiSaveKey', { key: k }).then(function () { toast('✅ AI 金鑰可以用了！'); load(); }).catch(fail);
+    },
     readStart: function (el) {
       var id = el.getAttribute('data-id');
       if (RD.id !== id || RD.res.filter(Boolean).length >= readSents().length) { RD.id = id; RD.idx = 0; RD.res = []; }
@@ -1235,6 +1334,13 @@
     e.preventDefault(); fn(el);
   });
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'upFile') {
+      var fl = Array.prototype.slice.call(e.target.files || []).slice(0, 4 - UP.files.length);
+      UP.week = Number($('upWeek').value);
+      Promise.all(fl.map(compressImg)).then(function (arr) { UP.files = UP.files.concat(arr).slice(0, 4); render(); }).catch(fail);
+      return;
+    }
+    if (e.target && e.target.id === 'upWeek') { UP.week = Number(e.target.value); return; }
     if (e.target && e.target.id === 'exPw') { EX.pw = Number(e.target.value); RDS.x = { res: [], idx: 0 }; render(); return; }
     if (e.target.id === 'wkSel') { S.sel.wk = Number(e.target.value); S.sel.editCard = null; render(); }
     if (e.target.id === 'auRole') { S.sel.formRole = e.target.value; S.sel.auUser = $('auUser').value; S.sel.auName = $('auName').value; render(); }
