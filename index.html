@@ -113,16 +113,27 @@
   .login { max-width:420px; margin:40px auto; padding:24px; background:#fff; border-radius:20px; box-shadow:0 10px 25px rgba(0,0,0,.08); text-align:center; }
   .err { margin-top:10px; padding:10px; border-radius:10px; font-size:.88rem; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
   .celebrate { text-align:center; padding:10px 0; } .celebrate .big { font-size:3.4rem; }
-  .kid-ui .card { padding:20px; border-radius:20px; }
-  .kid-ui .card h3 { font-size:1.2rem; }
+  .kid-ui { --primary:#1d4ed8; --success:#047857; --text:#172033; --muted:#526078; }
+  .kid-ui .card { padding:20px; border-radius:14px; border-color:#dbe3ee; box-shadow:0 3px 12px rgba(15,23,42,.045); }
+  .kid-ui .card h3 { font-size:1.2rem; letter-spacing:-.01em; }
   .kid-ui .muted, .kid-ui .banner, .kid-ui .task .ttl, .kid-ui .say { font-size:1rem; }
-  .kid-ui .btn { min-height:54px; font-size:1.08rem; border-radius:16px; }
+  .kid-ui .btn { min-height:54px; font-size:1.08rem; border-radius:12px; }
   .kid-ui .btn.sm { min-height:48px; font-size:.96rem; }
   .kid-ui .tab { font-size:.9rem; }
-  .guide-card { border:2px solid #bfdbfe; box-shadow:0 12px 28px rgba(37,99,235,.10); }
-  .guide-count { color:var(--primary); font-weight:900; font-size:.95rem; }
-  .guide-title { margin:8px 0 12px; font-size:1.55rem; line-height:1.25; color:#1e3a8a; }
-  .guide-en { font-size:clamp(1.7rem,6vw,2.2rem); font-weight:900; line-height:1.35; color:#1e3a8a; margin:18px 0; text-align:center; }
+  .kid-ui .tabs { background:#e9eef5; border:1px solid #d8e0ea; border-radius:12px; }
+  .kid-ui .tab.on { background:#172033; color:#fff; box-shadow:none; }
+  .kid-ui .badge { background:#e8efff; color:#1e40af; border-radius:8px; }
+  .kid-ui .pill { border-radius:6px; }
+  .kid-ui .btn.green { background:#047857; }
+  .kid-ui .btn.orange { background:#d97706; }
+  .kid-ui .guide-card { border:1px solid #cbd5e1; border-top:4px solid #2563eb; border-radius:14px; box-shadow:0 8px 24px rgba(15,23,42,.07); }
+  .kid-ui .guide-count { color:#1d4ed8; font-weight:800; font-size:.92rem; letter-spacing:.04em; }
+  .kid-ui .guide-title { margin:8px 0 12px; font-size:1.55rem; line-height:1.25; color:#172033; }
+  .kid-ui .guide-en { font-size:clamp(1.7rem,6vw,2.2rem); font-weight:800; line-height:1.35; color:#fff; background:#172033; padding:22px 16px; border-radius:12px; margin:18px 0; text-align:center; }
+  .kid-ui .guide-progress { height:8px; background:#e2e8f0; border-radius:6px; }
+  .kid-ui .guide-progress > div { background:#2563eb; border-radius:6px; }
+  .kid-ui .guide-step { border:0; border-left:4px solid #0ea5e9; border-radius:4px; background:#f1f5f9; }
+  .kid-ui .celebrate .big { font-size:2rem; color:#047857; font-weight:900; }
   .guide-progress { height:12px; background:#dbeafe; overflow:hidden; border-radius:99px; margin:10px 0 18px; }
   .guide-progress > div { height:100%; background:linear-gradient(90deg,#10b981,#3b82f6); border-radius:inherit; transition:width .25s ease; }
   .guide-step { padding:16px; border-radius:16px; background:#f8fafc; border:1px solid var(--line); margin-bottom:12px; }
@@ -188,7 +199,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-29d';
+  var APP_V = '2026-12-29f';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -520,7 +531,7 @@
   }
   function render() {
     var d = S.data, title = '🇬🇧 英倫小探險';
-    if (S.mode === 'kid') title = d.kid.avatar + ' ' + d.kid.name;
+    if (S.mode === 'kid') title = d.kid.name;
     else if (S.mode === 'teacher') title = '👩‍🏫 教學中心';
     else if (S.mode === 'parent') title = '👨‍👩‍👧 ' + d.parent.name;
     else if (S.mode === 'admin') title = '🔑 總管理者';
@@ -536,7 +547,7 @@
   /* ================= 學習者 ================= */
   function renderKid() {
     S.tab = S.tab || 'today';
-    var h = tabs([['today', '🎯 今日'], ['daily', '🗣️ 每日對話'], ['extra', '🚀 繼續練'], ['voice', '🎙️ 語音牆'], ['team', '🤝 小隊'], ['me', '⚙️ 我的']], S.tab);
+    var h = tabs([['today', '今日任務'], ['daily', '口說對話'], ['extra', '自主練習'], ['voice', '語音牆'], ['team', '小隊'], ['me', '我的']], S.tab);
     if (S.tab === 'today') h += S.sel.placing ? placementView() : kidToday();
     if (S.tab === 'daily') h += dailyDialogueView();
     if (S.tab === 'extra') h += extraPracticeView();
@@ -588,6 +599,7 @@
   }
 
   function guideKey() { return 'ukq_guide_' + S.data.kid.id + '_' + S.data.date; }
+  function plainLabel(s) { return String(s || '').replace(/^[^\s]+\s/, ''); }
   function guideState() {
     var g = {};
     try { g = JSON.parse(store(guideKey()) || '{}') || {}; } catch (e) {}
@@ -600,7 +612,7 @@
   function guideShell(g, title, body, nextLabel, nextAct, backAct) {
     var progress = g.stage === 3 ? 100 : Math.round((g.stage + 1) / 4 * 100);
     return '<div class="card guide-card"><div class="between"><span class="guide-count">' +
-      (g.stage === 3 ? '今日旅程' : '第 ' + (g.stage + 1) + ' 關 / 4') + '</span><span class="pill gold">🌟 每天一點點，就會進步</span></div>' +
+      (g.stage === 3 ? '今日任務 · 已完成' : '階段 ' + String(g.stage + 1).padStart(2, '0') + ' / 04') + '</span><span class="pill gray">聽 · 說 · 練習</span></div>' +
       '<div class="guide-progress"><div style="width:' + progress + '%"></div></div>' +
       '<h2 class="guide-title">' + title + '</h2>' + body +
       (nextAct ? '<button type="button" class="btn green" data-act="' + nextAct + '">' + nextLabel + '</button>' : '') +
@@ -613,20 +625,20 @@
     if (isPreview()) h += '<div class="banner gray">👀 預覽模式：可以看看孩子的練習流程，不會修改紀錄。</div>';
     if (g.stage === 0) {
       var i = g.dialog, q = prompts[i], state = done[i] || {};
-      h += guideShell(g, '先聽，再跟著說', '<div class="muted" style="text-align:center;">' + (i + 1) + ' / ' + prompts.length + ' ・' + esc(q.emoji) + ' ' + esc(q.zh) + '</div>' +
+      h += guideShell(g, '聽懂，再開口', '<div class="muted" style="text-align:center;">對話 ' + String(i + 1).padStart(2, '0') + ' / ' + String(prompts.length).padStart(2, '0') + '　' + esc(q.zh) + '</div>' +
         '<div class="guide-en">' + esc(q.en) + '</div><div class="muted" style="text-align:center;font-size:1.05rem;">' + esc(q.zhReply) + '</div>' +
-        '<div class="guide-step"><b>🏠 在生活中試試看</b><div class="muted" style="margin-top:4px;">' + esc(q.use) + '</div></div>' +
-        '<div class="row"><button type="button" class="btn outline" data-act="dailyListen" data-i="' + i + '">🔊 聽示範</button>' +
-        '<button type="button" class="btn green" data-act="dailySay" data-i="' + i + '"' + (isPreview() ? ' disabled' : '') + '>🎤 跟著說</button></div>' +
-        '<div id="daily-fb-' + i + '">' + (state.said ? '<div class="say good">✨ 已經開口練過了！</div>' : '<div class="say">準備好了就按「跟著說」；沒有麥克風也可以跟著唸。</div>') + '</div>',
-        i < prompts.length - 1 ? '✅ 完成，下一句' : '✅ 完成，進入下一關',
+        '<div class="guide-step"><b>生活情境</b><div class="muted" style="margin-top:4px;">' + esc(q.use) + '</div></div>' +
+        '<div class="row"><button type="button" class="btn outline" data-act="dailyListen" data-i="' + i + '">播放示範</button>' +
+        '<button type="button" class="btn green" data-act="dailySay" data-i="' + i + '"' + (isPreview() ? ' disabled' : '') + '>開始說</button></div>' +
+        '<div id="daily-fb-' + i + '">' + (state.said ? '<div class="say good">已完成口說練習</div>' : '<div class="say">先聽示範，再按「開始說」。無法使用麥克風時，可跟讀後手動確認。</div>') + '</div>',
+        i < prompts.length - 1 ? '完成，下一句' : '完成，進入下一階段',
         'guideNextDialog', i < prompts.length - 1 || isPreview() ? 'guideSkipDialog' : '');
     } else if (g.stage === 1) {
       var w = d.week;
-      h += guideShell(g, '練習本週一句', w ? '<div class="muted" style="text-align:center;">' + wkName(w.weekNo) + '・' + esc(w.theme) + '</div>' +
+      h += guideShell(g, '本週重點句', w ? '<div class="muted" style="text-align:center;">' + wkName(w.weekNo) + '・' + esc(w.theme) + '</div>' +
         '<div class="guide-en">' + esc(w.phrase) + '</div><div class="muted" style="text-align:center;font-size:1.05rem;">' + esc(w.phraseZh) + '</div>' +
-        '<div class="row" style="margin-top:14px;"><button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.85">🔊 聽英文</button>' +
-        '<button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.65">🐢 慢慢聽</button></div>' +
+        '<div class="row" style="margin-top:14px;"><button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.85">正常速度</button>' +
+        '<button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.65">慢速播放</button></div>' +
         '<div style="text-align:center;margin-top:10px;">' + selfRecBtn('phrase', w.phrase.replace(/ — /g, ' ')) + '</div><div id="fb-phrase">' + selfRecView('phrase') + '</div>' :
         '<div class="banner gold">這週還沒有安排本週句子，先完成這一步也可以。</div>',
         '我跟著說完了，下一關', 'guideNextStage');
@@ -635,19 +647,19 @@
       var taskBody = tasks.length ? '<div class="muted">今天任務 ' + (taskIndex + 1) + ' / ' + tasks.length + '</div>' + taskCard(current) :
         '<div class="celebrate"><div class="big">🌈</div><b>今天沒有指定任務</b><div class="muted">可以直接前往最後一關，或到「繼續練」自由挑戰。</div></div>';
       if (current && current.status === 'ok') taskBody += '<div class="say good">✅ 這個任務已完成，太棒了！</div>';
-      h += guideShell(g, '完成今天的小任務', taskBody,
-        tasks.length && taskIndex < tasks.length - 1 ? '下一個任務 ➜' : '前往完成頁 ➜',
+      h += guideShell(g, '今天的指定任務', taskBody,
+        tasks.length && taskIndex < tasks.length - 1 ? '下一個任務' : '完成今日任務',
         'guideNextTask', current && current.status !== 'ok' ? 'guideSkipTask' : '');
     } else {
-      h += guideShell(g, '今天的練習完成！', '<div class="celebrate"><div class="big">🎉</div><b style="font-size:1.3rem;">你今天有聽、有說，真的很棒！</b><div class="muted" style="margin-top:8px;">每天練一點，英文就會越來越自然。</div></div>' +
-        '<button type="button" class="btn" data-act="tab" data-v="extra">🚀 我還想繼續練習</button>' +
+      h += guideShell(g, '今天的練習完成', '<div class="celebrate"><div class="big">DONE</div><b style="font-size:1.3rem;">聽力與口說任務已完成。</b><div class="muted" style="margin-top:8px;">穩定練習，讓英文自然變成你的能力。</div></div>' +
+        '<button type="button" class="btn" data-act="tab" data-v="extra">繼續自主練習</button>' +
         '<details style="margin-top:14px;"><summary>📚 查看其他練習</summary>' +
         ((d.more || []).length ? '<div class="card"><h3>➕ 本週其他任務</h3>' + d.more.map(taskCard).join('') + '</div>' : '') +
         makeCard() + warmCard() + claimCard() + '</details>',
-        '🔄 從頭再練一次', 'guideRestart');
+        '重新開始今日練習', 'guideRestart');
     }
-    h = '<div class="card"><div class="between"><b style="color:var(--primary);font-size:1.15rem;">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
-      '<div class="muted" style="margin-top:4px;">' + TR[trackOf(k)] + '・' + LV[k.level] + '</div>' + goalBar(k) + '</div>' + h;
+    h = '<div class="card"><div class="between"><b style="color:var(--primary);font-size:1.15rem;">' + esc(k.name) + '，今天開始練習</b><span class="badge" id="starBadge">今日 ' + k.todayStars + ' 顆・累積 ' + k.totalStars + ' 顆</span></div>' +
+      '<div class="muted" style="margin-top:4px;">' + esc(plainLabel(TR[trackOf(k)])) + '・' + esc(plainLabel(LV[k.level])) + '</div>' + goalBar(k) + '</div>' + h;
     if (!k.placed && !isPreview()) h = '<div class="banner gold">🧭 先做 3 分鐘小測驗，找到適合你的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始測驗</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">稍後再說</button></div></div>' + h;
     (d.lifeStars || []).slice().reverse().forEach(function (l) {
       h = '<div class="banner gold">🌟 生活之星！你在生活中說了「' + esc(l.phrase || '英文') + '」！' + (l.reply ? '<div class="muted">' + esc(l.reply) + '</div>' : '') + '</div>' + h;
@@ -683,7 +695,7 @@
 
   function goalBar(k) {
     var g = k.dailyGoal || 20, n = k.spokenToday || 0, pct = Math.min(100, Math.round(n / g * 100));
-    return '<div id="goalBar" style="margin-top:8px;"><div class="between" style="font-size:.85rem;"><span>🎯 今天目標：開口 ' + g + ' 句</span><b>' + (n >= g ? '🎉 達成！' : n + ' / ' + g) + '</b></div>' +
+    return '<div id="goalBar" style="margin-top:8px;"><div class="between" style="font-size:.85rem;"><span>今天開口目標：' + g + ' 句</span><b>' + (n >= g ? '達成' : n + ' / ' + g) + '</b></div>' +
       '<div style="background:#e0e7ff;border-radius:6px;height:10px;margin-top:4px;"><div style="width:' + pct + '%;background:' + (n >= g ? '#10b981' : '#6366f1') + ';height:10px;border-radius:6px;"></div></div></div>';
   }
   function goalCheck() {
