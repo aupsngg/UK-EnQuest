@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#1e3a8a">
+<meta name="theme-color" content="#25484a">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='.88em' font-size='52'%3E%F0%9F%87%AC%F0%9F%87%A7%3C/text%3E%3C/svg%3E">
 <title>英倫小探險 UK English Quest</title>
@@ -49,6 +49,9 @@
   .pill.green { background:#dcfce7; color:#15803d; } .pill.red { background:#fee2e2; color:#b91c1c; } .pill.gold { background:#fef3c7; color:#b45309; } .pill.gray { background:#f1f5f9; color:#64748b; }
   .bar { background:#e2e8f0; height:12px; border-radius:8px; overflow:hidden; margin:6px 0 12px; }
   .bar > div { background:linear-gradient(90deg,#10b981,#3b82f6); height:100%; transition:width .4s; }
+  .goal-track { background:#e0e7ff; border-radius:6px; height:10px; margin-top:4px; }
+  .goal-fill { height:100%; border-radius:6px; background:#6366f1; transition:width .3s; }
+  .goal-fill.done { background:#10b981; }
   .phrase { background:linear-gradient(135deg,#eff6ff,#fef3c7); border-radius:16px; padding:16px; text-align:center; margin-bottom:14px; }
   .phrase .en { font-size:1.28rem; font-weight:900; color:#1e3a8a; margin:6px 0; }
   .task { border:1.5px solid var(--line); border-radius:14px; padding:12px; margin-bottom:10px; background:#fff; }
@@ -113,27 +116,41 @@
   .login { max-width:420px; margin:40px auto; padding:24px; background:#fff; border-radius:20px; box-shadow:0 10px 25px rgba(0,0,0,.08); text-align:center; }
   .err { margin-top:10px; padding:10px; border-radius:10px; font-size:.88rem; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
   .celebrate { text-align:center; padding:10px 0; } .celebrate .big { font-size:3.4rem; }
-  .kid-ui { --primary:#1d4ed8; --success:#047857; --text:#172033; --muted:#526078; }
-  .kid-ui .card { padding:20px; border-radius:14px; border-color:#dbe3ee; box-shadow:0 3px 12px rgba(15,23,42,.045); }
+  body.kid-mode { background:#f3f5f2; color:#23313b; }
+  header.kid-header { background:#25484a; box-shadow:0 2px 8px rgba(25,49,49,.12); }
+  header.kid-header .hbtn { background:rgba(255,255,255,.14); border-radius:10px; }
+  .kid-ui { --primary:#315d5e; --success:#327568; --secondary:#b6824b; --danger:#b44747; --text:#23313b; --muted:#667780; --line:#dce4e0; }
+  .kid-ui .card { padding:20px; border-radius:14px; border-color:#dce4e0; box-shadow:0 3px 12px rgba(35,49,59,.045); }
   .kid-ui .card h3 { font-size:1.2rem; letter-spacing:-.01em; }
   .kid-ui .muted, .kid-ui .banner, .kid-ui .task .ttl, .kid-ui .say { font-size:1rem; }
   .kid-ui .btn { min-height:54px; font-size:1.08rem; border-radius:12px; }
   .kid-ui .btn.sm { min-height:48px; font-size:.96rem; }
+  .kid-ui .btn:not(:disabled):hover { box-shadow:0 5px 12px rgba(49,93,94,.14); }
+  .kid-ui .btn.outline { border-color:#cbd7d2; }
   .kid-ui .tab { font-size:.9rem; }
-  .kid-ui .tabs { background:#e9eef5; border:1px solid #d8e0ea; border-radius:12px; }
-  .kid-ui .tab.on { background:#172033; color:#fff; box-shadow:none; }
-  .kid-ui .badge { background:#e8efff; color:#1e40af; border-radius:8px; }
+  .kid-ui .tabs { background:#e7ece8; border:1px solid #d5dfd9; border-radius:12px; }
+  .kid-ui .tab.on { background:#315d5e; color:#fff; box-shadow:none; }
+  .kid-ui .badge { background:#f1e8db; color:#795b35; border-radius:8px; }
   .kid-ui .pill { border-radius:6px; }
-  .kid-ui .btn.green { background:#047857; }
-  .kid-ui .btn.orange { background:#d97706; }
-  .kid-ui .guide-card { border:1px solid #cbd5e1; border-top:4px solid #2563eb; border-radius:14px; box-shadow:0 8px 24px rgba(15,23,42,.07); }
-  .kid-ui .guide-count { color:#1d4ed8; font-weight:800; font-size:.92rem; letter-spacing:.04em; }
-  .kid-ui .guide-title { margin:8px 0 12px; font-size:1.55rem; line-height:1.25; color:#172033; }
-  .kid-ui .guide-en { font-size:clamp(1.7rem,6vw,2.2rem); font-weight:800; line-height:1.35; color:#fff; background:#172033; padding:22px 16px; border-radius:12px; margin:18px 0; text-align:center; }
-  .kid-ui .guide-progress { height:8px; background:#e2e8f0; border-radius:6px; }
-  .kid-ui .guide-progress > div { background:#2563eb; border-radius:6px; }
-  .kid-ui .guide-step { border:0; border-left:4px solid #0ea5e9; border-radius:4px; background:#f1f5f9; }
-  .kid-ui .celebrate .big { font-size:2rem; color:#047857; font-weight:900; }
+  .kid-ui .btn.green { background:#327568; }
+  .kid-ui .btn.orange { background:#a96f3d; }
+  .kid-ui .banner.blue { background:#edf3f0; border-color:#cedbd5; }
+  .kid-ui .banner.gold { background:#f6f0e7; border-color:#e4d5bf; }
+  .kid-ui .banner.gray { background:#f4f6f3; border-color:#cbd5d0; }
+  .kid-ui .pill { background:#e7eeea; color:#405c58; }
+  .kid-ui .pill.green { background:#e5f0eb; color:#286653; }
+  .kid-ui .pill.gold { background:#f1e8db; color:#795b35; }
+  .kid-ui .guide-card { border:1px solid #d2ddd7; border-top:4px solid #527b73; border-radius:14px; box-shadow:0 8px 24px rgba(35,49,59,.065); }
+  .kid-ui .guide-count { color:#315d5e; font-weight:800; font-size:.92rem; letter-spacing:.04em; }
+  .kid-ui .guide-title { margin:8px 0 12px; font-size:1.55rem; line-height:1.25; color:#23313b; }
+  .kid-ui .guide-en { font-size:clamp(1.7rem,6vw,2.2rem); font-weight:800; line-height:1.35; color:#fff; background:#294849; padding:22px 16px; border-radius:12px; margin:18px 0; text-align:center; }
+  .kid-ui .guide-progress { height:8px; background:#e1e8e3; border-radius:6px; }
+  .kid-ui .guide-progress > div { background:#527b73; border-radius:6px; }
+  .kid-ui .guide-step { border:0; border-left:4px solid #b6824b; border-radius:4px; background:#f4f2ec; }
+  .kid-ui .goal-track { background:#e1e8e3; }
+  .kid-ui .goal-fill { background:#527b73; }
+  .kid-ui .goal-fill.done { background:#327568; }
+  .kid-ui .celebrate .big { font-size:2rem; color:#327568; font-weight:900; }
   .guide-progress { height:12px; background:#dbeafe; overflow:hidden; border-radius:99px; margin:10px 0 18px; }
   .guide-progress > div { height:100%; background:linear-gradient(90deg,#10b981,#3b82f6); border-radius:inherit; transition:width .25s ease; }
   .guide-step { padding:16px; border-radius:16px; background:#f8fafc; border:1px solid var(--line); margin-bottom:12px; }
@@ -199,7 +216,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-29f';
+  var APP_V = '2026-12-29g';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -537,6 +554,8 @@
     else if (S.mode === 'admin') title = '🔑 總管理者';
     $('hdrTitle').textContent = title;
     $('main').classList.toggle('kid-ui', S.mode === 'kid');
+    $('hdr').classList.toggle('kid-header', S.mode === 'kid');
+    document.body.classList.toggle('kid-mode', S.mode === 'kid');
     $('main').innerHTML = ({ kid: renderKid, teacher: renderTeacher, parent: renderParent, admin: renderAdmin })[S.mode]();
   }
   function tabs(list, cur) {
@@ -696,7 +715,7 @@
   function goalBar(k) {
     var g = k.dailyGoal || 20, n = k.spokenToday || 0, pct = Math.min(100, Math.round(n / g * 100));
     return '<div id="goalBar" style="margin-top:8px;"><div class="between" style="font-size:.85rem;"><span>今天開口目標：' + g + ' 句</span><b>' + (n >= g ? '達成' : n + ' / ' + g) + '</b></div>' +
-      '<div style="background:#e0e7ff;border-radius:6px;height:10px;margin-top:4px;"><div style="width:' + pct + '%;background:' + (n >= g ? '#10b981' : '#6366f1') + ';height:10px;border-radius:6px;"></div></div></div>';
+      '<div class="goal-track"><div class="goal-fill' + (n >= g ? ' done' : '') + '" style="width:' + pct + '%;"></div></div></div>';
   }
   function goalCheck() {
     var k = S.data && S.data.kid; if (!k || S.role !== 'kid') return;
