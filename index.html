@@ -174,7 +174,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-29b';
+  var APP_V = '2026-12-29c';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -521,9 +521,10 @@
   /* ================= 學習者 ================= */
   function renderKid() {
     S.tab = S.tab || 'today';
-    var h = tabs([['today', '🎯 今日'], ['daily', '🗣️ 每日對話'], ['voice', '🎙️ 語音牆'], ['team', '🤝 小隊'], ['me', '⚙️ 我的']], S.tab);
+    var h = tabs([['today', '🎯 今日'], ['daily', '🗣️ 每日對話'], ['extra', '🚀 繼續練'], ['voice', '🎙️ 語音牆'], ['team', '🤝 小隊'], ['me', '⚙️ 我的']], S.tab);
     if (S.tab === 'today') h += S.sel.placing ? placementView() : kidToday();
     if (S.tab === 'daily') h += dailyDialogueView();
+    if (S.tab === 'extra') h += extraPracticeView();
     if (S.tab === 'voice') h += voiceWall(true);
     if (S.tab === 'team') h += relayCard(S.data.team, S.data.relayTarget, S.data.kid.id) + rankCard(S.data.team, S.data.kid.id);
     if (S.tab === 'me') h += kidMe();
@@ -559,6 +560,15 @@
     return h;
   }
 
+  function extraPracticeView() {
+    return '<div class="card"><h3>🚀 想繼續練習嗎？</h3>' +
+      '<div class="banner blue">今日任務做完也可以繼續！選一個你喜歡的方式，不限次數練習。</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;">' +
+      '<button type="button" class="btn sm' + (EX.tab === 'talk' ? '' : ' outline') + '" style="flex:1" data-act="exTab" data-v="talk">🗣️ 日常說說看</button>' +
+      '<button type="button" class="btn sm' + (EX.tab === 'rev' ? '' : ' outline') + '" style="flex:1" data-act="exTab" data-v="rev">🔁 複習句子</button>' +
+      '</div></div>' + extraCard();
+  }
+
   function kidToday() {
     var d = S.data, k = d.kid, w = d.week, h = '';
     if (isPreview()) h += '<div class="banner gray">👀 預覽模式：畫面和孩子看到的一樣，但不會加星星或改變紀錄。</div>';
@@ -567,7 +577,8 @@
     if (!k.placed && !isPreview()) h += '<div class="banner gold">🧭 <b>先做個 3 分鐘小測驗</b>，幫你找到剛剛好的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">之後再說</button></div></div>';
     h += '<div class="card"><div class="between"><b style="color:var(--primary)">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
       '<div class="muted" style="margin-top:4px;">我的程度：' + TR[trackOf(k)] + '・' + LV[k.level] + '</div>' +
-      '<div class="spk"><div><b id="spkToday">' + (k.spokenToday || 0) + '</b>🗣️ 今天開口（句）</div><div><b id="spkWeek">' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口（句）</div></div>' + goalBar(k) + '</div>';
+      '<div class="spk"><div><b id="spkToday">' + (k.spokenToday || 0) + '</b>🗣️ 今天開口（句）</div><div><b id="spkWeek">' + (k.spokenWeek || 0) + '</b>🗣️ 本週開口（句）</div></div>' + goalBar(k) +
+      '<button type="button" class="btn outline" style="margin-top:10px" data-act="tab" data-v="extra">🚀 還想多練？點這裡繼續練習</button></div>';
     if (!w) return h + '<div class="card muted">目前還沒有安排課程，請稍後再來！</div>';
     h += '<div class="phrase"><div class="muted">' + wkName(w.weekNo) + '・' + esc(w.theme) + '・🌟 本週一句</div><div class="en">' + esc(w.phrase) + '</div><div class="muted">' + esc(w.phraseZh) + '</div>' +
       '<div class="row" style="justify-content:center;margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.9">🔊 聽</button><button type="button" class="btn sm outline" style="flex:0 0 auto" data-act="speakPhrase" data-rate="0.65">🐢 慢速</button>' + selfRecBtn('phrase', w.phrase.replace(/ — /g, ' ')) + '</div><div id="fb-phrase">' + selfRecView('phrase') + '</div>' +
@@ -580,7 +591,6 @@
       (d.more.length ? '<details' + (d.weekday >= 6 || allDone ? ' open' : '') + '><summary>➕ 本週其他任務，明天的也可以先做（' + d.more.length + '）</summary>' + d.more.map(taskCard).join('') + '</details>' : '') + '</div>';
     h += makeCard();
     h += warmCard();
-    h += extraCard();
     h += claimCard();
     return h;
   }
