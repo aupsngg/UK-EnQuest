@@ -174,7 +174,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-29a';
+  var APP_V = '2026-12-29b';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -195,6 +195,19 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkVersion(); });
 
   var AVATARS = ['🦁','🐰','🐻','🦊','🐼','🐶','🐱','🐯','🦄','🦖','🐧','🐨','🚀','⚽','🌈','🎸'];
+  var DAILY_DIALOGUES = [
+    { emoji:'☀️', zh:'問候家人', en:'Good morning, Mum.', zhReply:'早安，媽媽。', use:'早上一起床就試試', listen:'Good morning, Mum.' },
+    { emoji:'🥣', zh:'吃早餐', en:'Can I have some cereal, please?', zhReply:'請給我一些穀片，好嗎？', use:'吃早餐或請家人拿東西', listen:'Can I have some cereal, please?' },
+    { emoji:'🎒', zh:'準備上學', en:'Have you got my pencil?', zhReply:'你有看到我的鉛筆嗎？', use:'找文具時問同學或家人', listen:'Have you got my pencil?' },
+    { emoji:'🌦️', zh:'說今天的天氣', en:'It is a bit cold today.', zhReply:'今天有點冷。', use:'出門前跟家人說天氣', listen:'It is a bit cold today.' },
+    { emoji:'🍎', zh:'選擇食物', en:'I would like an apple, please.', zhReply:'我想要一個蘋果，謝謝。', use:'買東西或選午餐時使用', listen:'I would like an apple, please.' },
+    { emoji:'🚌', zh:'問路或搭車', en:'Can you help me find the library?', zhReply:'你可以幫我找到圖書館嗎？', use:'在學校找教室或圖書館', listen:'Can you help me find the library?' },
+    { emoji:'🤝', zh:'邀請朋友', en:'Can we play together?', zhReply:'我們可以一起玩嗎？', use:'課間或放學前邀朋友', listen:'Can we play together?' },
+    { emoji:'📚', zh:'問作業', en:'What page are we doing?', zhReply:'我們要做第幾頁？', use:'上課時確認進度', listen:'What page are we doing?' },
+    { emoji:'🚰', zh:'禮貌請求', en:'Could I have some water, please?', zhReply:'請給我一點水，好嗎？', use:'喝水前禮貌請求', listen:'Could I have some water, please?' },
+    { emoji:'🏠', zh:'放學回家', en:'I am ready to go home.', zhReply:'我準備好回家了。', use:'放學時跟家人或老師說', listen:'I am ready to go home.' },
+    { emoji:'🌙', zh:'晚安道別', en:'Good night. See you tomorrow.', zhReply:'晚安，明天見。', use:'睡前跟家人道別', listen:'Good night. See you tomorrow.' }
+  ];
   var LV = { 1: '🟢 入門', 2: '🟡 基礎', 3: '🔴 進階' };
   var TR = { 1: '📗 初級', 2: '📘 中級' };
   function wkName(n) { return n > 100 ? '中級第 ' + (n - 100) + ' 週' : '第 ' + n + ' 週'; }
@@ -508,11 +521,41 @@
   /* ================= 學習者 ================= */
   function renderKid() {
     S.tab = S.tab || 'today';
-    var h = tabs([['today', '🎯 今日'], ['voice', '🎙️ 語音牆'], ['team', '🤝 小隊'], ['me', '⚙️ 我的']], S.tab);
+    var h = tabs([['today', '🎯 今日'], ['daily', '🗣️ 每日對話'], ['voice', '🎙️ 語音牆'], ['team', '🤝 小隊'], ['me', '⚙️ 我的']], S.tab);
     if (S.tab === 'today') h += S.sel.placing ? placementView() : kidToday();
+    if (S.tab === 'daily') h += dailyDialogueView();
     if (S.tab === 'voice') h += voiceWall(true);
     if (S.tab === 'team') h += relayCard(S.data.team, S.data.relayTarget, S.data.kid.id) + rankCard(S.data.team, S.data.kid.id);
     if (S.tab === 'me') h += kidMe();
+    return h;
+  }
+
+  function dailyDialogueKey() { return 'ukq_daily_' + (S.data && S.data.kid ? S.data.kid.id : 'guest') + '_' + (S.data && S.data.date || ''); }
+  function dailyDialogueDone() {
+    try { return JSON.parse(store(dailyDialogueKey()) || '{}'); } catch (e) { return {}; }
+  }
+  function dailyDialogueView() {
+    var pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
+    var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
+    var start = seed ? Number(seed.slice(-2)) % pool.length : 0;
+    var todays = [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]];
+    var done = dailyDialogueDone();
+    var h = '<div class="card"><h3>🗣️ 今天的生活對話<span class="pill gold">聽 30%・說 35%</span></h3>' +
+      '<div class="banner blue">每天只練這三句就夠了：先聽示範，再跟著說，最後在家、學校或外出時真正使用一次。</div>' +
+      '<div class="stats"><div class="stat"><b>30%</b>聽力</div><div class="stat"><b>35%</b>口說</div><div class="stat"><b>35%</b>生活＋理解</div></div>' +
+      todays.map(function (q, i) {
+        var state = done[i] || {};
+        return '<div class="sub"><div class="between"><b>' + esc(q.emoji) + ' ' + esc(q.zh) + '</b>' +
+          '<span class="pill ' + (state.life ? 'green' : 'gray') + '">' + (state.life ? '✅ 今天用過了' : '今日練習') + '</span></div>' +
+          '<div class="phrase" style="margin:10px 0 8px;padding:12px;"><div class="en">' + esc(q.en) + '</div><div class="muted">' + esc(q.zhReply) + '</div></div>' +
+          '<div class="muted">適合用在：' + esc(q.use) + '</div>' +
+          '<div class="row" style="margin-top:8px;gap:6px;">' +
+          '<button type="button" class="btn sm outline" style="flex:1" data-act="dailyListen" data-i="' + i + '">🔊 聽示範</button>' +
+          '<button type="button" class="btn sm ' + (state.said ? 'outline' : 'green') + '" style="flex:1" data-act="dailySay" data-i="' + i + '"' + (isPreview() ? ' disabled' : '') + '>🎤 ' + (state.said ? '再練一次' : '跟著說') + '</button>' +
+          '</div><div id="daily-fb-' + i + '">' + (state.said ? '<div class="say good">✨ 已經開口練過了！</div>' : '') + '</div>' +
+          (!isPreview() ? '<button type="button" class="btn orange" style="margin-top:8px" data-act="dailyLife" data-i="' + i + '"' + (state.life ? ' disabled' : '') + '>🏠 我今天真的用過了</button>' : '') +
+          '</div>';
+      }).join('') + '</div>';
     return h;
   }
 
@@ -748,8 +791,13 @@
     { say: "It's raining.", opts: ['🌧️', '☀️', '❄️'], ans: 0 },
     { say: "She's sleeping.", opts: ['🏃', '😴', '🍽️'], ans: 1 },
     { say: "I'm in the kitchen.", opts: ['🛁', '🛏️', '🍳'], ans: 2 },
+    { say: 'Can you help me, please?', opts: ['🙋', '😴', '🍕'], ans: 0 },
+    { say: 'We have got two pencils.', opts: ['✏️✏️', '🧸', '⚽'], ans: 0 },
     { speak: 'Good morning!' },
-    { speak: 'I like ice cream.' }
+    { speak: 'I like ice cream.' },
+    { speak: 'Can I have some water, please?' },
+    { speak: 'What page are we doing?' },
+    { speak: 'Can we play together?' }
   ];
   function placementView() {
     var p = S.sel.placing, q = PL[p.i];
@@ -768,7 +816,7 @@
     var p = S.sel.placing;
     p.i++;
     if (p.i >= PL.length) {
-      var lvl = p.correct <= 2 ? 1 : (p.correct >= 5 && p.speak >= 1.2 ? 3 : 2);
+      var lvl = (p.correct >= 6 && p.speak >= 3.5) ? 3 : (p.correct <= 4 && p.speak < 1.5 ? 1 : 2);
       S.sel.placing = null;
       api('placement', { level: lvl }).then(function (r) { S.data.kid = r.kid; render(); toast('🎉 完成！你的程度是 ' + LV[lvl]); load(); }).catch(fail);
       return;
@@ -1198,6 +1246,51 @@
     logout: function () { api('logout').catch(function () {}); clearSession(); showLogin(); },
     reload: function () { load(); },
     tab: function (el) { S.tab = el.getAttribute('data-v'); render(); window.scrollTo(0, 0); if ((S.tab === 'voice' || S.tab === 'voices') && S.voices === null) loadVoices(); },
+
+    dailyListen: function (el) {
+      var pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
+      var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
+      var start = seed ? Number(seed.slice(-2)) % pool.length : 0;
+      var q = [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]][Number(el.getAttribute('data-i'))];
+      speak(q.listen || q.en, 0.82);
+    },
+    dailySay: function (el) {
+      var i = Number(el.getAttribute('data-i'));
+      var pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
+      var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
+      var start = seed ? Number(seed.slice(-2)) % pool.length : 0;
+      var q = [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]][i];
+      var box = $('daily-fb-' + i);
+      box.innerHTML = '<div class="say">🎧 正在聽…跟著說一句！</div>';
+      listen(function (alts, conf) {
+        var best = Math.max.apply(null, alts.map(function (a) { return score(a, q.en); }));
+        var ok = best >= 0.78;
+        box.innerHTML = '<div class="say ' + (ok ? 'good' : '') + '">' + (ok ? '✨ 說得很好！' : '👍 有開口就很棒！') + '我聽到：「' + esc(alts[0]) + '」<br><b>🇬🇧 英國腔：</b>' + esc(q.en) + '</div>';
+        var done = dailyDialogueDone(); done[i] = Object.assign(done[i] || {}, { said: true }); store(dailyDialogueKey(), JSON.stringify(done));
+        if (!isPreview()) spokeApi('daily', q.en, 1, ok).catch(fail);
+      }, function (err) {
+        box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="dailyManual" data-i="' + i + '">👂 我說了（不計正確度）</button>';
+      });
+    },
+    dailyManual: function (el) {
+      var i = Number(el.getAttribute('data-i')), done = dailyDialogueDone();
+      done[i] = Object.assign(done[i] || {}, { said: true }); store(dailyDialogueKey(), JSON.stringify(done));
+      $('daily-fb-' + i).innerHTML = '<div class="say good">✨ 已經開口練過了！</div>';
+      if (!isPreview()) spokeApi('daily', '', 1, false).catch(fail);
+    },
+    dailyLife: function (el) {
+      var i = Number(el.getAttribute('data-i')), pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
+      var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
+      var start = seed ? Number(seed.slice(-2)) % pool.length : 0;
+      var q = [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]][i];
+      var done = dailyDialogueDone(); done[i] = Object.assign(done[i] || {}, { life: true }); store(dailyDialogueKey(), JSON.stringify(done));
+      if (!isPreview()) {
+        api('lifeClaim', { phrase: q.en, to: q.use }).then(function () { toast('🏠 太棒了！已經通知爸媽確認生活使用'); render(); }).catch(fail);
+      } else {
+        toast('預覽模式：已記住今天的生活練習');
+        render();
+      }
+    },
 
     speakPhrase: function (el) { speak(S.data.week.phrase.replace(/ — /g, ' '), Number(el.getAttribute('data-rate'))); },
     speakReading: function () { speak(S.data.week.reading, 0.8); },
