@@ -113,6 +113,20 @@
   .login { max-width:420px; margin:40px auto; padding:24px; background:#fff; border-radius:20px; box-shadow:0 10px 25px rgba(0,0,0,.08); text-align:center; }
   .err { margin-top:10px; padding:10px; border-radius:10px; font-size:.88rem; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
   .celebrate { text-align:center; padding:10px 0; } .celebrate .big { font-size:3.4rem; }
+  .kid-ui .card { padding:20px; border-radius:20px; }
+  .kid-ui .card h3 { font-size:1.2rem; }
+  .kid-ui .muted, .kid-ui .banner, .kid-ui .task .ttl, .kid-ui .say { font-size:1rem; }
+  .kid-ui .btn { min-height:54px; font-size:1.08rem; border-radius:16px; }
+  .kid-ui .btn.sm { min-height:48px; font-size:.96rem; }
+  .kid-ui .tab { font-size:.9rem; }
+  .guide-card { border:2px solid #bfdbfe; box-shadow:0 12px 28px rgba(37,99,235,.10); }
+  .guide-count { color:var(--primary); font-weight:900; font-size:.95rem; }
+  .guide-title { margin:8px 0 12px; font-size:1.55rem; line-height:1.25; color:#1e3a8a; }
+  .guide-en { font-size:clamp(1.7rem,6vw,2.2rem); font-weight:900; line-height:1.35; color:#1e3a8a; margin:18px 0; text-align:center; }
+  .guide-progress { height:12px; background:#dbeafe; overflow:hidden; border-radius:99px; margin:10px 0 18px; }
+  .guide-progress > div { height:100%; background:linear-gradient(90deg,#10b981,#3b82f6); border-radius:inherit; transition:width .25s ease; }
+  .guide-step { padding:16px; border-radius:16px; background:#f8fafc; border:1px solid var(--line); margin-bottom:12px; }
+  .guide-step .btn { width:100%; }
   @media (max-width:480px) {
     .container { padding:10px; }
     .card { padding:14px; border-radius:14px; }
@@ -174,7 +188,7 @@
   if (qs.get('api')) API_URL = qs.get('api');
 
   /* 自動偵測新版本：改版時 index.html 的 APP_V 和 version.json 要一起改成同一個值、同一次上傳 */
-  var APP_V = '2026-12-29c';
+  var APP_V = '2026-12-29d';
   if (qs.get('u')) { qs.delete('u'); try { history.replaceState(null, '', location.pathname + (qs.toString() ? '?' + qs : '') + location.hash); } catch (e) {} }
   var verShown = false, verLast = 0;
   function checkVersion() {
@@ -511,6 +525,7 @@
     else if (S.mode === 'parent') title = '👨‍👩‍👧 ' + d.parent.name;
     else if (S.mode === 'admin') title = '🔑 總管理者';
     $('hdrTitle').textContent = title;
+    $('main').classList.toggle('kid-ui', S.mode === 'kid');
     $('main').innerHTML = ({ kid: renderKid, teacher: renderTeacher, parent: renderParent, admin: renderAdmin })[S.mode]();
   }
   function tabs(list, cur) {
@@ -535,11 +550,14 @@
   function dailyDialogueDone() {
     try { return JSON.parse(store(dailyDialogueKey()) || '{}'); } catch (e) { return {}; }
   }
-  function dailyDialogueView() {
+  function todayDialogues() {
     var pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
     var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
     var start = seed ? Number(seed.slice(-2)) % pool.length : 0;
-    var todays = [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]];
+    return [pool[start % pool.length], pool[(start + 3) % pool.length], pool[(start + 7) % pool.length]];
+  }
+  function dailyDialogueView() {
+    var todays = todayDialogues();
     var done = dailyDialogueDone();
     var h = '<div class="card"><h3>🗣️ 今天的生活對話<span class="pill gold">聽 30%・說 35%</span></h3>' +
       '<div class="banner blue">每天只練這三句就夠了：先聽示範，再跟著說，最後在家、學校或外出時真正使用一次。</div>' +
@@ -569,7 +587,75 @@
       '</div></div>' + extraCard();
   }
 
+  function guideKey() { return 'ukq_guide_' + S.data.kid.id + '_' + S.data.date; }
+  function guideState() {
+    var g = {};
+    try { g = JSON.parse(store(guideKey()) || '{}') || {}; } catch (e) {}
+    g.stage = Math.max(0, Math.min(3, Number(g.stage) || 0));
+    g.dialog = Math.max(0, Math.min(2, Number(g.dialog) || 0));
+    g.task = Math.max(0, Number(g.task) || 0);
+    return g;
+  }
+  function saveGuide(g) { store(guideKey(), JSON.stringify(g)); }
+  function guideShell(g, title, body, nextLabel, nextAct, backAct) {
+    var progress = g.stage === 3 ? 100 : Math.round((g.stage + 1) / 4 * 100);
+    return '<div class="card guide-card"><div class="between"><span class="guide-count">' +
+      (g.stage === 3 ? '今日旅程' : '第 ' + (g.stage + 1) + ' 關 / 4') + '</span><span class="pill gold">🌟 每天一點點，就會進步</span></div>' +
+      '<div class="guide-progress"><div style="width:' + progress + '%"></div></div>' +
+      '<h2 class="guide-title">' + title + '</h2>' + body +
+      (nextAct ? '<button type="button" class="btn green" data-act="' + nextAct + '">' + nextLabel + '</button>' : '') +
+      (backAct ? '<button type="button" class="btn outline" style="margin-top:8px" data-act="' + backAct + '">先跳過這關</button>' : '') +
+      '</div>';
+  }
   function kidToday() {
+    var d = S.data, k = d.kid, g = guideState(), h = '';
+    var prompts = todayDialogues(), done = dailyDialogueDone();
+    if (isPreview()) h += '<div class="banner gray">👀 預覽模式：可以看看孩子的練習流程，不會修改紀錄。</div>';
+    if (g.stage === 0) {
+      var i = g.dialog, q = prompts[i], state = done[i] || {};
+      h += guideShell(g, '先聽，再跟著說', '<div class="muted" style="text-align:center;">' + (i + 1) + ' / ' + prompts.length + ' ・' + esc(q.emoji) + ' ' + esc(q.zh) + '</div>' +
+        '<div class="guide-en">' + esc(q.en) + '</div><div class="muted" style="text-align:center;font-size:1.05rem;">' + esc(q.zhReply) + '</div>' +
+        '<div class="guide-step"><b>🏠 在生活中試試看</b><div class="muted" style="margin-top:4px;">' + esc(q.use) + '</div></div>' +
+        '<div class="row"><button type="button" class="btn outline" data-act="dailyListen" data-i="' + i + '">🔊 聽示範</button>' +
+        '<button type="button" class="btn green" data-act="dailySay" data-i="' + i + '"' + (isPreview() ? ' disabled' : '') + '>🎤 跟著說</button></div>' +
+        '<div id="daily-fb-' + i + '">' + (state.said ? '<div class="say good">✨ 已經開口練過了！</div>' : '<div class="say">準備好了就按「跟著說」；沒有麥克風也可以跟著唸。</div>') + '</div>',
+        i < prompts.length - 1 ? '✅ 完成，下一句' : '✅ 完成，進入下一關',
+        'guideNextDialog', i < prompts.length - 1 || isPreview() ? 'guideSkipDialog' : '');
+    } else if (g.stage === 1) {
+      var w = d.week;
+      h += guideShell(g, '練習本週一句', w ? '<div class="muted" style="text-align:center;">' + wkName(w.weekNo) + '・' + esc(w.theme) + '</div>' +
+        '<div class="guide-en">' + esc(w.phrase) + '</div><div class="muted" style="text-align:center;font-size:1.05rem;">' + esc(w.phraseZh) + '</div>' +
+        '<div class="row" style="margin-top:14px;"><button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.85">🔊 聽英文</button>' +
+        '<button type="button" class="btn outline" data-act="speakPhrase" data-rate="0.65">🐢 慢慢聽</button></div>' +
+        '<div style="text-align:center;margin-top:10px;">' + selfRecBtn('phrase', w.phrase.replace(/ — /g, ' ')) + '</div><div id="fb-phrase">' + selfRecView('phrase') + '</div>' :
+        '<div class="banner gold">這週還沒有安排本週句子，先完成這一步也可以。</div>',
+        '我跟著說完了，下一關', 'guideNextStage');
+    } else if (g.stage === 2) {
+      var tasks = d.today || [], taskIndex = Math.min(g.task, Math.max(0, tasks.length - 1)), current = tasks[taskIndex];
+      var taskBody = tasks.length ? '<div class="muted">今天任務 ' + (taskIndex + 1) + ' / ' + tasks.length + '</div>' + taskCard(current) :
+        '<div class="celebrate"><div class="big">🌈</div><b>今天沒有指定任務</b><div class="muted">可以直接前往最後一關，或到「繼續練」自由挑戰。</div></div>';
+      if (current && current.status === 'ok') taskBody += '<div class="say good">✅ 這個任務已完成，太棒了！</div>';
+      h += guideShell(g, '完成今天的小任務', taskBody,
+        tasks.length && taskIndex < tasks.length - 1 ? '下一個任務 ➜' : '前往完成頁 ➜',
+        'guideNextTask', current && current.status !== 'ok' ? 'guideSkipTask' : '');
+    } else {
+      h += guideShell(g, '今天的練習完成！', '<div class="celebrate"><div class="big">🎉</div><b style="font-size:1.3rem;">你今天有聽、有說，真的很棒！</b><div class="muted" style="margin-top:8px;">每天練一點，英文就會越來越自然。</div></div>' +
+        '<button type="button" class="btn" data-act="tab" data-v="extra">🚀 我還想繼續練習</button>' +
+        '<details style="margin-top:14px;"><summary>📚 查看其他練習</summary>' +
+        ((d.more || []).length ? '<div class="card"><h3>➕ 本週其他任務</h3>' + d.more.map(taskCard).join('') + '</div>' : '') +
+        makeCard() + warmCard() + claimCard() + '</details>',
+        '🔄 從頭再練一次', 'guideRestart');
+    }
+    h = '<div class="card"><div class="between"><b style="color:var(--primary);font-size:1.15rem;">Hi, ' + esc(k.name) + '!</b><span class="badge" id="starBadge">⭐ 今日 ' + k.todayStars + '（累積 ' + k.totalStars + '）</span></div>' +
+      '<div class="muted" style="margin-top:4px;">' + TR[trackOf(k)] + '・' + LV[k.level] + '</div>' + goalBar(k) + '</div>' + h;
+    if (!k.placed && !isPreview()) h = '<div class="banner gold">🧭 先做 3 分鐘小測驗，找到適合你的任務！<div class="row" style="margin-top:8px;"><button type="button" class="btn sm" style="flex:0 0 auto" data-act="placeStart">開始測驗</button><button type="button" class="link" style="flex:0 0 auto" data-act="placeSkip">稍後再說</button></div></div>' + h;
+    (d.lifeStars || []).slice().reverse().forEach(function (l) {
+      h = '<div class="banner gold">🌟 生活之星！你在生活中說了「' + esc(l.phrase || '英文') + '」！' + (l.reply ? '<div class="muted">' + esc(l.reply) + '</div>' : '') + '</div>' + h;
+    });
+    if (k.teacherNote) h = '<div class="banner blue">👩‍🏫 老師的話：' + esc(k.teacherNote) + '</div>' + h;
+    return h;
+  }
+  function kidTodayFull() {
     var d = S.data, k = d.kid, w = d.week, h = '';
     if (isPreview()) h += '<div class="banner gray">👀 預覽模式：畫面和孩子看到的一樣，但不會加星星或改變紀錄。</div>';
     d.lifeStars.forEach(function (l) { h += '<div class="banner gold">🌟 <b>生活之星！</b>你在生活中說了「' + esc(l.phrase || '英文') + '」！' + (l.reply ? '<div class="muted">' + esc(l.reply) + '</div>' : '') + '</div>'; });
@@ -1278,6 +1364,7 @@
         box.innerHTML = '<div class="say ' + (ok ? 'good' : '') + '">' + (ok ? '✨ 說得很好！' : '👍 有開口就很棒！') + '我聽到：「' + esc(alts[0]) + '」<br><b>🇬🇧 英國腔：</b>' + esc(q.en) + '</div>';
         var done = dailyDialogueDone(); done[i] = Object.assign(done[i] || {}, { said: true }); store(dailyDialogueKey(), JSON.stringify(done));
         if (!isPreview()) spokeApi('daily', q.en, 1, ok).catch(fail);
+        if (S.tab === 'today') render();
       }, function (err) {
         box.innerHTML = '<div class="say">' + esc(micMsg(err)) + '</div><button type="button" class="btn sm outline" style="margin-top:6px" data-act="dailyManual" data-i="' + i + '">👂 我說了（不計正確度）</button>';
       });
@@ -1287,7 +1374,35 @@
       done[i] = Object.assign(done[i] || {}, { said: true }); store(dailyDialogueKey(), JSON.stringify(done));
       $('daily-fb-' + i).innerHTML = '<div class="say good">✨ 已經開口練過了！</div>';
       if (!isPreview()) spokeApi('daily', '', 1, false).catch(fail);
+      if (S.tab === 'today') render();
     },
+    guideNextDialog: function () {
+      var g = guideState(), done = dailyDialogueDone();
+      if (!(done[g.dialog] && done[g.dialog].said)) { toast('先按「跟著說」練習這一句喔！', true); return; }
+      g.dialog++;
+      if (g.dialog >= 3) { g.dialog = 0; g.stage = 1; toast('🎉 每日對話完成！下一關'); }
+      saveGuide(g); render(); window.scrollTo(0, 0);
+    },
+    guideSkipDialog: function () {
+      var g = guideState(); g.dialog++;
+      if (g.dialog >= 3) { g.dialog = 0; g.stage = 1; }
+      saveGuide(g); render(); window.scrollTo(0, 0);
+    },
+    guideNextStage: function () { var g = guideState(); g.stage = 2; g.task = 0; saveGuide(g); render(); window.scrollTo(0, 0); },
+    guideNextTask: function () {
+      var g = guideState(), tasks = S.data.today || [], c = tasks[g.task];
+      if (c && c.status !== 'ok' && c.status !== 'pending') { toast('先完成任務，或選「稍後再做」喔！', true); return; }
+      g.task++;
+      if (g.task >= tasks.length) { g.stage = 3; g.task = 0; }
+      saveGuide(g); render(); window.scrollTo(0, 0);
+    },
+    guideSkipTask: function () {
+      var g = guideState(), tasks = S.data.today || [];
+      g.task++;
+      if (g.task >= tasks.length) { g.stage = 3; g.task = 0; }
+      saveGuide(g); render(); window.scrollTo(0, 0);
+    },
+    guideRestart: function () { saveGuide({ stage: 0, dialog: 0, task: 0 }); render(); window.scrollTo(0, 0); },
     dailyLife: function (el) {
       var i = Number(el.getAttribute('data-i')), pool = (S.data && S.data.daily && S.data.daily.length) ? S.data.daily : DAILY_DIALOGUES;
       var seed = S.data && S.data.date ? String(S.data.date).replace(/[^0-9]/g, '') : '0';
